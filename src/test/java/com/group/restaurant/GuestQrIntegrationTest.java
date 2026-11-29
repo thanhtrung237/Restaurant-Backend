@@ -287,7 +287,7 @@ class GuestQrIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
         mvc.perform(
                         put("/api/v1/manual-discounts/invoice/{id}", invoiceId)
-                                .with(authentication(staff))
+                                .with(authentication(staff(branch, "CASHIER", RoleScope.BRANCH)))
                                 .contentType("application/json")
                                 .content(
                                         """
