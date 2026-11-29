@@ -155,9 +155,48 @@ class ManualDiscountIntegrationTest {
                 .andExpect(jsonPath("$.data.id").value(invoiceId))
                 .andExpect(jsonPath("$.data.grandTotal").value(47_250));
 
-        putDiscount(staff, invoiceId, 15_000, 31_500);
-        putDiscount(staff, invoiceId, 10_000, 36_750);
-        putDiscount(staff, invoiceId, 10_000, 36_750);
+        discountRequest(staff, invoiceId, 15_000)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(true))
+                .andExpect(jsonPath("$.data.grandTotal").value(47_250));
+        var firstApproval = approvalBody(staff, invoiceId);
+        mvc.perform(
+                        post("/api/v1/payments")
+                                .with(authentication(staff))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"invoiceId":%d,"method":"CASH","amount":47250,"amountTendered":50000}
+                                """
+                                                .formatted(invoiceId)))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/invoices/{id}/qr-code", invoiceId).with(authentication(staff)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Chiết khấu đang chờ quản lý duyệt."));
+        mvc.perform(
+                        post("/api/v1/invoices/{id}/share-quote", invoiceId)
+                                .with(authentication(staff))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"expectedTotal\":47250}"))
+                .andExpect(status().isConflict());
+        mvc.perform(
+                        post("/api/v1/manual-discounts/invoice/{id}/approval/cancel", invoiceId)
+                                .with(authentication(manager))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(firstApproval))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post("/api/v1/manual-discounts/invoice/{id}/approval/cancel", invoiceId)
+                                .with(authentication(staff))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(firstApproval))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(false))
+                .andExpect(jsonPath("$.data.grandTotal").value(47_250));
+
+        putDiscount(staff, manager, invoiceId, 15_000, 31_500);
+        putDiscount(staff, manager, invoiceId, 10_000, 36_750);
+        putDiscount(staff, manager, invoiceId, 10_000, 36_750);
         entities.flush();
         entities.clear();
 
@@ -170,6 +209,11 @@ class ManualDiscountIntegrationTest {
         mvc.perform(
                         delete("/api/v1/manual-discounts/invoice/{id}", invoiceId)
                                 .with(authentication(staff)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(true))
+                .andExpect(jsonPath("$.data.totalManualDiscount").value(10_000))
+                .andExpect(jsonPath("$.data.grandTotal").value(36_750));
+        decideDiscount(manager, invoiceId, approvalBody(manager, invoiceId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalManualDiscount").value(0))
                 .andExpect(jsonPath("$.data.grandTotal").value(47_250));
@@ -216,42 +260,59 @@ class ManualDiscountIntegrationTest {
                                                 .formatted(branch.getId(), session.getId())))
                 .andExpect(status().isBadRequest());
 
-        var issuer = Account.builder()
-                .restaurant(entities.getReference(Restaurant.class, restaurant.getId()))
-                .username("receipt-issuer")
-                .fullName("Nhân viên phát hành")
-                .employeeCode("NV-ISSUER")
-                .passwordHash("test-only")
-                .build();
+        discountRequest(manager, invoiceId, 5_000)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(false))
+                .andExpect(jsonPath("$.data.totalManualDiscount").value(5_000))
+                .andExpect(jsonPath("$.data.grandTotal").value(42_000));
+        mvc.perform(
+                        delete("/api/v1/manual-discounts/invoice/{id}", invoiceId)
+                                .with(authentication(manager)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(false))
+                .andExpect(jsonPath("$.data.totalManualDiscount").value(0))
+                .andExpect(jsonPath("$.data.grandTotal").value(47_250));
+
+        var issuer =
+                Account.builder()
+                        .restaurant(entities.getReference(Restaurant.class, restaurant.getId()))
+                        .username("receipt-issuer")
+                        .fullName("Nhân viên phát hành")
+                        .employeeCode("NV-ISSUER")
+                        .passwordHash("test-only")
+                        .build();
         entities.persist(issuer);
         var issued = entities.find(Invoice.class, invoiceId);
         issued.setStatus(InvoiceStatus.ISSUED);
         issued.setEInvoiceIssuedAt(LocalDateTime.now());
         issued.setEInvoiceRef("REF-ISSUER");
-        entities.persist(AuditLog.builder()
-                .branch(issued.getBranch())
-                .performedBy(issuer)
-                .entityType("Invoice")
-                .entityId(invoiceId)
-                .actionType("ISSUE_EINVOICE")
-                .valueAfter("status=ISSUED; ref=REF-ISSUER; provider=stub")
-                .occurredAt(LocalDateTime.now())
-                .build());
-        entities.persist(AuditLog.builder()
-                .branch(issued.getBranch())
-                .entityType("Invoice")
-                .entityId(invoiceId)
-                .actionType("ISSUE_EINVOICE")
-                .valueAfter("status=ISSUED; ref=OTHER; provider=stub")
-                .occurredAt(LocalDateTime.now())
-                .build());
+        entities.persist(
+                AuditLog.builder()
+                        .branch(issued.getBranch())
+                        .performedBy(issuer)
+                        .entityType("Invoice")
+                        .entityId(invoiceId)
+                        .actionType("ISSUE_EINVOICE")
+                        .valueAfter("status=ISSUED; ref=REF-ISSUER; provider=stub")
+                        .occurredAt(LocalDateTime.now())
+                        .build());
+        entities.persist(
+                AuditLog.builder()
+                        .branch(issued.getBranch())
+                        .entityType("Invoice")
+                        .entityId(invoiceId)
+                        .actionType("ISSUE_EINVOICE")
+                        .valueAfter("status=ISSUED; ref=OTHER; provider=stub")
+                        .occurredAt(LocalDateTime.now())
+                        .build());
         mvc.perform(get("/api/v1/invoices/{id}", invoiceId).with(authentication(staff)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.einvoiceIssuedByName").value("Nhân viên phát hành"))
                 .andExpect(jsonPath("$.data.einvoiceIssuedByEmployeeCode").value("NV-ISSUER"));
-        mvc.perform(get("/api/v1/invoices/branch/{id}", branch.getId())
-                        .param("status", "ISSUED")
-                        .with(authentication(staff)))
+        mvc.perform(
+                        get("/api/v1/invoices/branch/{id}", branch.getId())
+                                .param("status", "ISSUED")
+                                .with(authentication(staff)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].issuerName").value("Nhân viên phát hành"));
     }
@@ -291,12 +352,41 @@ class ManualDiscountIntegrationTest {
     }
 
     private void putDiscount(
-            UsernamePasswordAuthenticationToken staff, Long invoiceId, int amount, int total)
+            UsernamePasswordAuthenticationToken staff,
+            UsernamePasswordAuthenticationToken manager,
+            Long invoiceId,
+            int amount,
+            int total)
             throws Exception {
         discountRequest(staff, invoiceId, amount)
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(true));
+        decideDiscount(manager, invoiceId, approvalBody(manager, invoiceId))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalManualDiscount").value(amount))
                 .andExpect(jsonPath("$.data.grandTotal").value(total));
+    }
+
+    private String approvalBody(UsernamePasswordAuthenticationToken staff, Long invoiceId)
+            throws Exception {
+        var result =
+                mvc.perform(
+                                get("/api/v1/manual-discounts/invoice/{id}/approval", invoiceId)
+                                        .with(authentication(staff)))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String id = JsonPath.read(result.getResponse().getContentAsString(), "$.data.requestId");
+        return "{\"requestId\":\"%s\"}".formatted(id);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions decideDiscount(
+            UsernamePasswordAuthenticationToken manager, Long invoiceId, String approval)
+            throws Exception {
+        return mvc.perform(
+                post("/api/v1/manual-discounts/invoice/{id}/approval/true", invoiceId)
+                        .with(authentication(manager))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(approval));
     }
 
     private org.springframework.test.web.servlet.ResultActions discountRequest(

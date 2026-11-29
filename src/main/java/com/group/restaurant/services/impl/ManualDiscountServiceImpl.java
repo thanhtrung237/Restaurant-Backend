@@ -13,10 +13,8 @@ import com.group.restaurant.mappers.ManualDiscountMapper;
 import com.group.restaurant.models.Invoice;
 import com.group.restaurant.models.InvoiceDiscountApproval;
 import com.group.restaurant.models.ManualDiscount;
-import com.group.restaurant.models.Order;
 import com.group.restaurant.repositories.InvoiceRepository;
 import com.group.restaurant.repositories.ManualDiscountRepository;
-import com.group.restaurant.repositories.OrderRepository;
 import com.group.restaurant.repositories.PaymentRepository;
 import com.group.restaurant.services.AuditLogService;
 import com.group.restaurant.services.InvoiceService;
@@ -41,7 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ManualDiscountServiceImpl implements ManualDiscountService {
 
     private final ManualDiscountRepository manualDiscountRepository;
-    private final OrderRepository orderRepository;
     private final InvoiceRepository invoiceRepository;
     private final ManualDiscountMapper manualDiscountMapper;
     private final AuditLogService auditLogService;
@@ -53,53 +50,7 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
 
     @Override
     public ManualDiscountResponse createManualDiscount(ManualDiscountAddRequest request) {
-        if (request.getInvoiceId() != null && request.getOrderId() == null) {
-            Invoice invoice = lockEditableInvoice(request.getInvoiceId());
-            assertQuoteNotShared(invoice);
-            return manualDiscountMapper.toResponse(saveInvoiceDiscount(invoice, request));
-        }
-
-        ManualDiscount manualDiscount =
-                ManualDiscount.builder()
-                        .type(request.getType())
-                        .value(request.getValue())
-                        .reason(request.getReason())
-                        .build();
-
-        if (request.getOrderId() != null) {
-            Order order =
-                    orderRepository
-                            .findById(request.getOrderId())
-                            .orElseThrow(
-                                    () ->
-                                            new ResourceNotFoundException(
-                                                    "Không tìm thấy đơn hàng với ID: "
-                                                            + request.getOrderId()));
-            manualDiscount.setOrder(order);
-        }
-
-        if (request.getInvoiceId() != null) {
-            Invoice invoice =
-                    invoiceRepository
-                            .findById(request.getInvoiceId())
-                            .orElseThrow(
-                                    () ->
-                                            new ResourceNotFoundException(
-                                                    "Không tìm thấy hóa đơn với ID: "
-                                                            + request.getInvoiceId()));
-            manualDiscount.setInvoice(invoice);
-        }
-
-        // Chặn tạo chiết khấu lên order/hóa đơn của nhà hàng khác.
-        tenantGuard.assertBranch(resolveBranchId(manualDiscount));
-
-        // BR-09: hóa đơn đã thu đủ / đã phát hành là bất biến — không thêm chiết khấu vào nữa.
-        assertInvoiceStillEditable(manualDiscount);
-        assertQuoteNotSharedForLegacyDiscount(manualDiscount);
-
-        ManualDiscount saved = saveAndAudit(manualDiscount);
-        recalculateInvoiceOf(saved);
-        return manualDiscountMapper.toResponse(saved);
+        throw new InvalidParamException("Gửi yêu cầu chiết khấu trên màn Chốt bàn.");
     }
 
     private ManualDiscount saveAndAudit(ManualDiscount manualDiscount) {
@@ -140,25 +91,36 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
                     "Chiết khấu này áp dụng cho toàn hóa đơn theo mã trên đường dẫn.");
         }
         Invoice invoice = lockEditableInvoice(invoiceId);
-        validateInvoiceDiscount(invoice, request);
-        if (invoice.getQuoteSharedAt() != null) {
-            requestApproval(invoice, request);
-        } else {
-            saveInvoiceDiscount(invoice, request);
-        }
+        changeDiscount(invoice, request);
         return invoiceService.getInvoiceById(invoiceId);
     }
 
     @Override
     public InvoiceResponse clearInvoiceDiscount(Long invoiceId) {
         Invoice invoice = lockEditableInvoice(invoiceId);
-        if (invoice.getQuoteSharedAt() != null) {
-            requestApproval(invoice, null);
-        } else {
-            removeInvoiceDiscounts(invoice);
-            invoiceService.recalculatePendingInvoice(invoiceId);
-        }
+        changeDiscount(invoice, null);
         return invoiceService.getInvoiceById(invoiceId);
+    }
+
+    private void changeDiscount(Invoice invoice, ManualDiscountAddRequest discount) {
+        if (invoice.getDiscountApproval() != null) {
+            throw new ConflictException("Hóa đơn đã có yêu cầu chiết khấu đang chờ duyệt.");
+        }
+        if (!tenantGuard.canManageBranch(invoice.getBranch().getId())) {
+            if (discount != null) validateInvoiceDiscount(invoice, discount);
+            requestApproval(invoice, discount);
+            return;
+        }
+        applyDiscount(invoice, discount);
+    }
+
+    private void applyDiscount(Invoice invoice, ManualDiscountAddRequest discount) {
+        if (discount == null) {
+            removeInvoiceDiscounts(invoice);
+            invoiceService.recalculatePendingInvoice(invoice.getId());
+        } else {
+            saveInvoiceDiscount(invoice, discount);
+        }
     }
 
     private void validateInvoiceDiscount(Invoice invoice, ManualDiscountAddRequest request) {
@@ -219,16 +181,14 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
         }
         invoice.setDiscountApproval(null);
         if (approved) {
-            if (request.getType() == null) {
-                removeInvoiceDiscounts(invoice);
-                invoiceService.recalculatePendingInvoice(invoiceId);
-            } else {
-                ManualDiscountAddRequest discount = new ManualDiscountAddRequest();
+            ManualDiscountAddRequest discount = null;
+            if (request.getType() != null) {
+                discount = new ManualDiscountAddRequest();
                 discount.setType(request.getType());
                 discount.setValue(request.getValue());
                 discount.setReason(request.getReason());
-                saveInvoiceDiscount(invoice, discount);
             }
+            applyDiscount(invoice, discount);
         }
         if (!approved) orderNotificationService.notifySessionUpdated(invoice.getTableSession());
         recordApproval(
@@ -236,10 +196,23 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
         return invoiceService.getInvoiceById(invoiceId);
     }
 
-    private void requestApproval(Invoice invoice, ManualDiscountAddRequest discount) {
-        if (invoice.getDiscountApproval() != null) {
-            throw new ConflictException("Hóa đơn đã có yêu cầu chiết khấu đang chờ duyệt.");
+    @Override
+    public InvoiceResponse cancelApproval(Long invoiceId, String requestId) {
+        Invoice invoice = lockEditableInvoice(invoiceId);
+        InvoiceDiscountApproval request = invoice.getDiscountApproval();
+        if (request == null || !requestId.equals(request.getRequestId())) {
+            throw new ConflictException("Yêu cầu đã thay đổi. Vui lòng tải lại.");
         }
+        if (!request.getRequestedBy().equals(securityUtils.getCurrentAccountId())) {
+            throw new AccessDeniedException("Chỉ người gửi mới có thể hủy yêu cầu.");
+        }
+        invoice.setDiscountApproval(null);
+        recordApproval(invoice, request, "Hủy yêu cầu chiết khấu", false);
+        orderNotificationService.notifySessionUpdated(invoice.getTableSession());
+        return invoiceService.getInvoiceById(invoiceId);
+    }
+
+    private void requestApproval(Invoice invoice, ManualDiscountAddRequest discount) {
         Long requester = securityUtils.getCurrentAccountId();
         if (requester == null)
             throw new AccessDeniedException("Cần đăng nhập để gửi yêu cầu chiết khấu.");
@@ -256,6 +229,7 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
         invoice.setDiscountApproval(request);
         recordApproval(invoice, request, "Gửi yêu cầu chiết khấu", false);
         orderNotificationService.notifyDiscountApprovalRequested(invoice.getTableSession());
+        orderNotificationService.notifySessionUpdated(invoice.getTableSession());
     }
 
     private void recordApproval(
@@ -279,18 +253,6 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
                                         + invoice.getGrandTotal())
                         .reason(action + " · " + request.getReason())
                         .build());
-    }
-
-    private void assertQuoteNotShared(Invoice invoice) {
-        if (invoice.getQuoteSharedAt() != null) {
-            throw new ConflictException(
-                    "Tạm tính đã gửi khách. Vui lòng gửi yêu cầu chiết khấu trên màn thanh toán.");
-        }
-    }
-
-    private void assertQuoteNotSharedForLegacyDiscount(ManualDiscount discount) {
-        Invoice invoice = resolveInvoice(discount);
-        if (invoice != null) assertQuoteNotShared(lockEditableInvoice(invoice.getId()));
     }
 
     private Invoice lockEditableInvoice(Long invoiceId) {
@@ -351,12 +313,7 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
 
     @Override
     public void deleteManualDiscount(Long id) {
-        ManualDiscount manualDiscount = findById(id);
-        tenantGuard.assertBranch(resolveBranchId(manualDiscount));
-        assertInvoiceStillEditable(manualDiscount);
-        assertQuoteNotSharedForLegacyDiscount(manualDiscount);
-        softDeleteAndAudit(manualDiscount);
-        recalculateInvoiceOf(manualDiscount);
+        throw new InvalidParamException("Gửi yêu cầu bỏ chiết khấu trên màn Chốt bàn.");
     }
 
     private void softDeleteAndAudit(ManualDiscount manualDiscount) {
@@ -376,37 +333,6 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
                                         + manualDiscount.getValue())
                         .reason("Xóa chiết khấu thủ công")
                         .build());
-    }
-
-    /** Hóa đơn (trực tiếp hoặc qua phiên của order) mà chiết khấu này thuộc về; null nếu chưa có. */
-    private Invoice resolveInvoice(ManualDiscount md) {
-        if (md.getInvoice() != null) {
-            return md.getInvoice();
-        }
-        if (md.getOrder() != null && md.getOrder().getTableSession() != null) {
-            return invoiceRepository
-                    .findByTableSessionId(md.getOrder().getTableSession().getId())
-                    .filter(i -> i.getStatus() != InvoiceStatus.CANCELLED)
-                    .orElse(null);
-        }
-        return null;
-    }
-
-    private void assertInvoiceStillEditable(ManualDiscount md) {
-        Invoice invoice = resolveInvoice(md);
-        if (invoice != null
-                && (invoice.getStatus() == InvoiceStatus.PAID
-                        || invoice.getStatus() == InvoiceStatus.ISSUED)) {
-            throw new ConflictException(
-                    "Hóa đơn đã thanh toán hoặc đã phát hành điện tử, không thể thay đổi chiết khấu (BR-09)");
-        }
-    }
-
-    private void recalculateInvoiceOf(ManualDiscount md) {
-        Invoice invoice = resolveInvoice(md);
-        if (invoice != null) {
-            invoiceService.recalculatePendingInvoice(invoice.getId());
-        }
     }
 
     /** Chi nhánh của chiết khấu suy ra từ hóa đơn, hoặc từ phiên bàn của order. */

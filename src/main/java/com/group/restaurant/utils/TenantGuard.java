@@ -211,6 +211,17 @@ public class TenantGuard {
         }
     }
 
+    public boolean canManageBranch(Long branchId) {
+        AccountUserDetails details = currentUserOrNull();
+        if (details == null || branchId == null) return false;
+        assertBranch(branchId);
+        return details.getAuthorities().stream()
+                        .anyMatch(
+                                authority ->
+                                        ("ROLE_" + ROLE_MANAGER).equals(authority.getAuthority()))
+                || assignmentsMatching(details, ROLE_BRANCH_MANAGER).anyMatch(branchId::equals);
+    }
+
     public void assertBranchRole(Branch branch, String roleCode) {
         AccountUserDetails details = currentUserOrNull();
         if (details == null

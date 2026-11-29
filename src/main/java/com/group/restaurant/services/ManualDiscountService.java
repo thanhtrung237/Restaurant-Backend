@@ -25,4 +25,6 @@ public interface ManualDiscountService {
     InvoiceDiscountApproval getApproval(Long invoiceId);
 
     InvoiceResponse decideApproval(Long invoiceId, String requestId, boolean approved);
+
+    InvoiceResponse cancelApproval(Long invoiceId, String requestId);
 }

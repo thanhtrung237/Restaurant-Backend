@@ -285,6 +285,16 @@ class GuestQrIntegrationTest {
         sendSepay(107L, "ban 5", "123456789", amount, true).andExpect(status().isOk());
         mvc.perform(get("/api/v1/invoices/{id}", invoiceId).with(authentication(staff)))
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
+        mvc.perform(
+                        put("/api/v1/manual-discounts/invoice/{id}", invoiceId)
+                                .with(authentication(staff))
+                                .contentType("application/json")
+                                .content(
+                                        """
+                                        {"type":"FIXED_AMOUNT","value":1000,"reason":"Điều chỉnh"}
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(true));
         sendSepay(105L, code, "123456789", amount, true)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
@@ -313,6 +323,8 @@ class GuestQrIntegrationTest {
         mvc.perform(get("/api/v1/invoices/{id}", invoiceId).with(authentication(staff)))
                 .andExpect(jsonPath("$.data.status").value("PAID"))
                 .andExpect(jsonPath("$.data.payments.length()").value(1))
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(false))
+                .andExpect(jsonPath("$.data.totalManualDiscount").value(0))
                 .andExpect(jsonPath("$.data.payments[0].bankVerified").value(true));
     }
 
@@ -922,7 +934,8 @@ class GuestQrIntegrationTest {
                         OptionGroup.builder()
                                 .restaurant(restaurant)
                                 .name("Topping")
-                                .selectionType(SelectionType.OPTIONAL)
+                                .selectionType(SelectionType.REQUIRED)
+                                .minSelect(1)
                                 .maxSelect(2)
                                 .build());
         var option =
@@ -982,6 +995,22 @@ class GuestQrIntegrationTest {
                 .andExpect(jsonPath("$.data[0].price").value(100000))
                 .andExpect(jsonPath("$.data[0].options[0].optionItemName").value("Egg"))
                 .andExpect(jsonPath("$.data[0].options[0].priceSnapshot").value(5000));
+
+        var missingOption =
+                Map.of(
+                        "tableSessionId",
+                        session.getId(),
+                        "items",
+                        List.of(Map.of("dishId", dish.getId(), "quantity", 1)));
+        mvc.perform(
+                        post("/api/v1/orders")
+                                .header("X-Guest-Token", tokens.issue(session))
+                                .contentType("application/json")
+                                .content(json.writeValueAsString(missingOption)))
+                .andExpect(status().isBadRequest())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value("Món Soup cần chọn ít nhất 1 tùy chọn trong nhóm Topping."));
     }
 
     @Test
@@ -999,6 +1028,31 @@ class GuestQrIntegrationTest {
                 .andExpect(jsonPath("$.data.geofenceRadiusMeters").value(200));
         assertThat(branches.findById(branch.getId()).orElseThrow().getGeofenceMaxAccuracyMeters())
                 .isEqualTo(50);
+    }
+
+    @Test
+    void branchListShowsOpeningHoursAfterChangingBranchConfig() throws Exception {
+        var admin = staff(branch, "MANAGER", RoleScope.RESTAURANT);
+        var branchList =
+                get("/api/v1/branches/restaurant/{id}", branch.getRestaurant().getId())
+                        .with(authentication(admin));
+        mvc.perform(branchList)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].openingHours").doesNotExist());
+
+        mvc.perform(
+                        put("/api/v1/branches/{id}/config/manager", branch.getId())
+                                .with(authentication(admin))
+                                .contentType("application/json")
+                                .content(
+                                        "{\"openingTime\":\"09:30:00\",\"closingTime\":\"01:15:00\"}"))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(branchList)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].openingHours").value("09:30 - 01:15"));
     }
 
     @Test

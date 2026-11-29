@@ -59,6 +59,7 @@ public class BillServiceImpl implements BillService {
                         && invoice.getStatus() == InvoiceStatus.PENDING
                         && session.getStatus() == TableSessionStatus.WAITING_FOR_PAY
                         && invoice.getQuoteSharedAt() == null
+                        && invoice.getDiscountApproval() == null
                         && paymentRepository.countByInvoiceId(invoice.getId()) == 0;
         if (invoice != null && !editableDraft) {
             bill = billCalculator.describeInvoice(invoice, details);
@@ -73,7 +74,10 @@ public class BillServiceImpl implements BillService {
                             : null;
             bill =
                     billCalculator.calculate(
-                            session, branch, details, manualDiscounts,
+                            session,
+                            branch,
+                            details,
+                            manualDiscounts,
                             PromotionSelection.auto(reservedPromotionId, Set.of()));
         }
 

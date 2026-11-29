@@ -73,6 +73,10 @@ public class PaymentServiceImpl implements PaymentService {
             throw new ConflictException("Hóa đơn này đã bị hủy, không thể thanh toán");
         }
 
+        if (invoice.getDiscountApproval() != null) {
+            throw new ConflictException("Chiết khấu đang chờ quản lý duyệt.");
+        }
+
         BigDecimal remaining =
                 invoice.getGrandTotal()
                         .subtract(paymentRepository.sumAmountByInvoiceId(invoice.getId()));
@@ -100,6 +104,11 @@ public class PaymentServiceImpl implements PaymentService {
         BigDecimal remaining =
                 invoice.getGrandTotal().subtract(paymentRepository.sumAmountByInvoiceId(invoiceId));
         if (amount.compareTo(remaining) != 0) return false;
+        if (invoice.getDiscountApproval() != null) {
+            // A QR already shared with the guest can still receive a real bank transfer.
+            if (invoice.getQuoteSharedAt() == null) return false;
+            invoice.setDiscountApproval(null);
+        }
 
         savePayment(
                 invoice,

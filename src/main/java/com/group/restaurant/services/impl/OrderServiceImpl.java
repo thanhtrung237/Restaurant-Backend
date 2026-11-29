@@ -17,6 +17,7 @@ import com.group.restaurant.repositories.*;
 import com.group.restaurant.services.KitchenTicketService;
 import com.group.restaurant.services.OperationalPermissionService;
 import com.group.restaurant.services.OrderNotificationService;
+import com.group.restaurant.services.OrderOptionSelections;
 import com.group.restaurant.services.OrderService;
 import com.group.restaurant.services.guest.GuestRateLimiter;
 import com.group.restaurant.services.guest.GuestSessionGuard;
@@ -48,7 +49,7 @@ public class OrderServiceImpl implements OrderService {
     private final PromotionRepository promotionRepository;
     private final OrderDetailRepository orderDetailRepository;
     private final DishOverrideRepository dishOverrideRepository;
-    private final OptionItemRepository optionItemRepository;
+    private final OrderOptionSelections optionSelections;
     private final OrderDetailOptionRepository orderDetailOptionRepository;
     private final OrderMapper orderMapper;
     private final KitchenTicketService kitchenTicketService;
@@ -120,9 +121,13 @@ public class OrderServiceImpl implements OrderService {
         List<OrderDetail> details = new ArrayList<>();
         if (request.getItems() != null && !request.getItems().isEmpty()) {
             for (OrderDetailAddRequest itemReq : request.getItems()) {
+                Dish dish = getDishForBranch(itemReq.getDishId(), session.getBranch());
+                List<OptionItem> options =
+                        optionSelections.resolve(dish, itemReq.getOptionItemIds());
                 OrderDetail detail =
-                        orderDetailRepository.save(buildDetail(savedOrder, itemReq, branchId));
-                saveDetailOptions(detail, itemReq);
+                        orderDetailRepository.save(
+                                buildDetail(savedOrder, itemReq, dish, branchId, options));
+                saveDetailOptions(detail, options);
                 details.add(detail);
             }
         }
@@ -285,20 +290,27 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    private OrderDetail buildDetail(Order order, OrderDetailAddRequest req, Long branchId) {
+    private Dish getDishForBranch(Long dishId, Branch branch) {
         Dish dish =
                 dishRepository
-                        .findById(req.getDishId())
+                        .findById(dishId)
                         .orElseThrow(
                                 () ->
                                         new ResourceNotFoundException(
-                                                "Không tìm thấy món với ID: " + req.getDishId()));
-
-        Branch orderingBranch = order.getTableSession().getBranch();
-        if (!dish.getRestaurant().getId().equals(orderingBranch.getRestaurant().getId())
-                || (dish.getBranch() != null && !branchId.equals(dish.getBranch().getId()))) {
+                                                "Không tìm thấy món với ID: " + dishId));
+        if (!dish.getRestaurant().getId().equals(branch.getRestaurant().getId())
+                || (dish.getBranch() != null && !branch.getId().equals(dish.getBranch().getId()))) {
             throw new AccessDeniedException("Món không thuộc thực đơn chi nhánh này.");
         }
+        return dish;
+    }
+
+    private OrderDetail buildDetail(
+            Order order,
+            OrderDetailAddRequest req,
+            Dish dish,
+            Long branchId,
+            List<OptionItem> options) {
         // ưu tiên giá bản đè chi nhánh
         BigDecimal unitPrice =
                 dishOverrideRepository
@@ -312,22 +324,10 @@ public class OrderServiceImpl implements OrderService {
                         .orElse(dish.getBasePrice());
 
         // Cộng tổng giá phụ thu options (BR-07)
-        BigDecimal optionExtraTotal = BigDecimal.ZERO;
-        if (req.getOptionItemIds() != null && !req.getOptionItemIds().isEmpty()) {
-            optionExtraTotal =
-                    req.getOptionItemIds().stream()
-                            .map(
-                                    optId ->
-                                            optionItemRepository
-                                                    .findById(optId)
-                                                    .orElseThrow(
-                                                            () ->
-                                                                    new ResourceNotFoundException(
-                                                                            "Không tìm thấy option item ID: "
-                                                                                    + optId)))
-                            .map(OptionItem::getExtraPrice)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        }
+        BigDecimal optionExtraTotal =
+                options.stream()
+                        .map(OptionItem::getExtraPrice)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         boolean soldByWeight = Boolean.TRUE.equals(dish.getSoldByWeight());
         OrderDetailStatus status =
@@ -419,17 +419,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     // Lưu OrderDetailOption với priceSnapshot theo BR-07
-    private void saveDetailOptions(OrderDetail detail, OrderDetailAddRequest req) {
-        List<Long> ids = req.getOptionItemIds();
-        if (ids == null || ids.isEmpty()) return;
-        for (Long optId : ids) {
-            OptionItem item =
-                    optionItemRepository
-                            .findById(optId)
-                            .orElseThrow(
-                                    () ->
-                                            new ResourceNotFoundException(
-                                                    "Không tìm thấy option item ID: " + optId));
+    private void saveDetailOptions(OrderDetail detail, List<OptionItem> options) {
+        for (OptionItem item : options) {
             OrderDetailOption opt =
                     OrderDetailOption.builder()
                             .orderDetail(detail)

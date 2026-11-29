@@ -46,6 +46,16 @@ public class ManualDiscountController {
                                 invoiceId, decision.requestId(), approved)));
     }
 
+    @PostMapping("/invoice/{invoiceId}/approval/cancel")
+    public ResponseEntity<ResponseSuccess<InvoiceResponse>> cancelApproval(
+            @PathVariable Long invoiceId, @Valid @RequestBody ApprovalDecision decision) {
+        return ResponseEntity.ok(
+                new ResponseSuccess<>(
+                        OK,
+                        "Đã hủy yêu cầu chiết khấu",
+                        manualDiscountService.cancelApproval(invoiceId, decision.requestId())));
+    }
+
     @PostMapping("")
     public ResponseEntity<ResponseSuccess<ManualDiscountResponse>> createManualDiscount(
             @Valid @RequestBody ManualDiscountAddRequest request) {

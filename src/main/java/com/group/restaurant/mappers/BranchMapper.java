@@ -6,7 +6,6 @@ import com.group.restaurant.dtos.response.branch.BranchListResponse;
 import com.group.restaurant.dtos.response.branch.BranchResponse;
 import com.group.restaurant.models.Branch;
 import java.time.format.DateTimeFormatter;
-import org.mapstruct.AfterMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
@@ -37,15 +36,14 @@ public abstract class BranchMapper {
 
     @Mapping(target = "tableCount", ignore = true)
     @Mapping(target = "managerName", ignore = true)
-    @Mapping(target = "openingHours", ignore = true)
+    @Mapping(target = "openingHours", expression = "java(formatOpeningHours(branch))")
     public abstract BranchListResponse toListResponse(Branch branch);
 
-    @AfterMapping
-    protected void setOpeningHours(@MappingTarget BranchListResponse response, Branch branch) {
-        if (branch.getOpeningTime() != null && branch.getClosingTime() != null) {
-            String opening = branch.getOpeningTime().format(TIME_FORMATTER);
-            String closing = branch.getClosingTime().format(TIME_FORMATTER);
-            response.setOpeningHours(opening + " - " + closing);
-        }
+    protected String formatOpeningHours(Branch branch) {
+        if (branch.getOpeningTime() == null || branch.getClosingTime() == null) return null;
+
+        return branch.getOpeningTime().format(TIME_FORMATTER)
+                + " - "
+                + branch.getClosingTime().format(TIME_FORMATTER);
     }
 }

@@ -21,6 +21,7 @@ import com.group.restaurant.services.KitchenTicketService;
 import com.group.restaurant.services.OperationalPermissionService;
 import com.group.restaurant.services.OrderDetailService;
 import com.group.restaurant.services.OrderNotificationService;
+import com.group.restaurant.services.OrderOptionSelections;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
 import com.group.restaurant.services.promotion.PromotionEngine;
@@ -47,7 +48,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
     private final PromotionRepository promotionRepository;
     private final DishOverrideRepository dishOverrideRepository;
     private final OrderDetailOptionRepository orderDetailOptionRepository;
-    private final OptionItemRepository optionItemRepository;
+    private final OrderOptionSelections optionSelections;
     private final KitchenTicketService kitchenTicketService;
     private final OrderNotificationService orderNotificationService;
     private final OrderDetailMapper orderDetailMapper;
@@ -106,19 +107,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
         BigDecimal unitPrice = resolvePrice(dish, branchId);
 
         // Topping đã chọn (BR-07): lấy giá hiện tại làm snapshot
-        List<OptionItem> optionItems = new java.util.ArrayList<>();
-        if (request.getOptionItemIds() != null) {
-            for (Long optId : request.getOptionItemIds()) {
-                optionItems.add(
-                        optionItemRepository
-                                .findById(optId)
-                                .orElseThrow(
-                                        () ->
-                                                new ResourceNotFoundException(
-                                                        "Không tìm thấy option item ID: "
-                                                                + optId)));
-            }
-        }
+        List<OptionItem> optionItems = optionSelections.resolve(dish, request.getOptionItemIds());
         BigDecimal optionExtra =
                 optionItems.stream()
                         .map(o -> o.getExtraPrice() != null ? o.getExtraPrice() : BigDecimal.ZERO)

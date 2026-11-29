@@ -117,6 +117,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         Invoice existingInvoice = existingOpt.orElse(null);
         if (existingInvoice != null
                 && (existingInvoice.getStatus() != InvoiceStatus.PENDING
+                        || existingInvoice.getDiscountApproval() != null
                         || existingInvoice.getQuoteSharedAt() != null
                         || paymentRepository.sumAmountByInvoiceId(existingInvoice.getId()).signum()
                                 > 0)) {
@@ -437,9 +438,11 @@ public class InvoiceServiceImpl implements InvoiceService {
                                         .filter(log -> log.getValueAfter().startsWith(prefix))
                                         .findFirst()
                                         .ifPresent(
-                                                log -> response.setIssuerName(
-                                                        SoftDeleteSafe.get(
-                                                                log.getPerformedBy(), Account::getFullName)));
+                                                log ->
+                                                        response.setIssuerName(
+                                                                SoftDeleteSafe.get(
+                                                                        log.getPerformedBy(),
+                                                                        Account::getFullName)));
                             }
                             return response;
                         })
@@ -614,6 +617,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional(readOnly = true)
     public QrCodeResponse generateQrCode(Long invoiceId) {
         Invoice invoice = findInvoiceById(invoiceId);
+        assertNoPendingDiscountApproval(invoice);
 
         // Tính số tiền còn lại
         BigDecimal totalPaid = paymentRepository.sumAmountByInvoiceId(invoiceId);
@@ -727,6 +731,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                         && expectedTotal.compareTo(invoice.getGrandTotal()) != 0)) {
             throw new ConflictException("Tạm tính đã thay đổi. Vui lòng tải lại mã QR.");
         }
+        assertNoPendingDiscountApproval(invoice);
         if (invoice.getQuoteSharedAt() == null) invoice.setQuoteSharedAt(LocalDateTime.now());
         orderNotificationService.notifyPaymentQrOpened(session);
     }
@@ -749,9 +754,16 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new ConflictException(
                     "Tạm tính đã thay đổi. Vui lòng tải lại trước khi đưa cho khách.");
         }
+        assertNoPendingDiscountApproval(invoice);
         if (invoice.getQuoteSharedAt() == null) {
             invoice.setQuoteSharedAt(LocalDateTime.now());
             orderNotificationService.notifySessionUpdated(invoice.getTableSession());
+        }
+    }
+
+    private void assertNoPendingDiscountApproval(Invoice invoice) {
+        if (invoice.getDiscountApproval() != null && invoice.getStatus() == InvoiceStatus.PENDING) {
+            throw new ConflictException("Chiết khấu đang chờ quản lý duyệt.");
         }
     }
 
@@ -843,7 +855,9 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     private static String issueResultPrefix(Invoice invoice) {
         String ref = invoice.getEInvoiceRef();
-        return ref == null || ref.isBlank() ? ISSUED_AUDIT_PREFIX : ISSUED_AUDIT_PREFIX + " ref=" + ref + ";";
+        return ref == null || ref.isBlank()
+                ? ISSUED_AUDIT_PREFIX
+                : ISSUED_AUDIT_PREFIX + " ref=" + ref + ";";
     }
 
     private InvoiceResponse buildInvoiceResponse(Invoice invoice) {
