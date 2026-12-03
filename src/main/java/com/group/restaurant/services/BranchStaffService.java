@@ -1,6 +1,7 @@
 package com.group.restaurant.services;
 
 import com.group.restaurant.dtos.request.account.AccountAddRequest;
+import com.group.restaurant.dtos.request.account.AccountUpdateRequest;
 import com.group.restaurant.enums.AccountStatus;
 import com.group.restaurant.enums.BranchStatus;
 import com.group.restaurant.enums.RoleScope;
@@ -14,6 +15,7 @@ import com.group.restaurant.models.Role;
 import com.group.restaurant.repositories.AccountRepository;
 import com.group.restaurant.repositories.AssignmentRepository;
 import com.group.restaurant.repositories.BranchRepository;
+import com.group.restaurant.repositories.RefreshTokenRepository;
 import com.group.restaurant.repositories.RoleRepository;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
@@ -32,7 +34,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -49,6 +53,9 @@ public class BranchStaffService {
     private final AccountService accountService;
     private final AuditLogService audit;
     private final TenantGuard tenantGuard;
+    private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenRepository refreshTokens;
+    private final OrderNotificationService notifications;
 
     public record StaffMember(
             Long id,
@@ -57,7 +64,13 @@ public class BranchStaffService {
             String employeeCode,
             AccountStatus status,
             List<String> roles,
-            boolean editable) {}
+            boolean editable,
+            boolean accountManageable,
+            boolean removable,
+            boolean viewable) {}
+
+    public record StaffDetail(
+            StaffMember employee, String phone, String email, LocalDate hireDate) {}
 
     public record CreateStaff(
             @NotBlank @Size(max = 100) String fullName,
@@ -71,6 +84,13 @@ public class BranchStaffService {
     public record UpdateRoles(
             @NotEmpty @Size(max = 2) Set<@NotBlank String> expected,
             @NotEmpty @Size(max = 2) Set<@NotBlank String> roles) {}
+
+    public record ResetPassword(@NotBlank @Size(min = 8, max = 72) String password) {
+        @Override
+        public String toString() {
+            return "ResetPassword";
+        }
+    }
 
     public List<StaffMember> list(Long branchId) {
         Branch branch = managedBranch(branchId);
@@ -93,6 +113,73 @@ public class BranchStaffService {
                         Comparator.comparing(StaffMember::fullName, String.CASE_INSENSITIVE_ORDER)
                                 .thenComparing(StaffMember::id))
                 .toList();
+    }
+
+    public StaffDetail detail(Long branchId, Long accountId) {
+        Branch branch = managedBranch(branchId);
+        List<Assignment> entries = assignments.findByAccountId(accountId);
+        Account account =
+                branchAssignments(entries, branchId).stream()
+                        .map(Assignment::getAccount)
+                        .findFirst()
+                        .filter(
+                                candidate ->
+                                        candidate.getRestaurant() != null
+                                                && Objects.equals(
+                                                        candidate.getRestaurant().getId(),
+                                                        branch.getRestaurant().getId()))
+                        .orElseThrow(BranchStaffService::staffDenied);
+        StaffMember employee = member(account, branch, entries);
+        if (!employee.viewable()) throw staffDenied();
+        return new StaffDetail(
+                employee, account.getPhone(), account.getEmail(), account.getHireDate());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public StaffDetail updateProfile(Long branchId, Long accountId, AccountUpdateRequest request) {
+        Branch branch = managedBranch(branchId);
+        assertActive(branch);
+        Account account = lockAccount(branch, accountId);
+        List<Assignment> local = exclusivelyManagedAssignments(account, branchId);
+        if (request.getFullName() != null) {
+            String fullName = request.getFullName().strip();
+            if (fullName.isEmpty()) throw new InvalidParamException("Vui lòng nhập họ và tên.");
+            request.setFullName(fullName);
+        }
+
+        List<String> changes = new ArrayList<>();
+        if (request.getFullName() != null
+                && !Objects.equals(request.getFullName(), account.getFullName()))
+            changes.add("Họ và tên");
+        if (request.getPhone() != null
+                && !Objects.equals(request.getPhone().strip(), account.getPhone()))
+            changes.add("Số điện thoại");
+        if (request.getEmail() != null && !Objects.equals(request.getEmail(), account.getEmail()))
+            changes.add("Email");
+        if (request.getHireDate() != null
+                && !Objects.equals(request.getHireDate(), account.getHireDate()))
+            changes.add("Ngày vào làm");
+        if (!changes.isEmpty()) {
+            accountService.updateAccount(accountId, request);
+            audit.recordInTransaction(
+                    AuditEvent.builder()
+                            .entityType("Account")
+                            .entityId(accountId)
+                            .branchId(branchId)
+                            .restaurantId(branch.getRestaurant().getId())
+                            .actionType(AuditAction.UPDATE)
+                            .reason(
+                                    "Cập nhật hồ sơ nhân viên "
+                                            + account.getUsername()
+                                            + " · "
+                                            + String.join(", ", changes))
+                            .build());
+        }
+        return new StaffDetail(
+                member(account, branch, local),
+                account.getPhone(),
+                account.getEmail(),
+                account.getHireDate());
     }
 
     @Transactional
@@ -126,17 +213,16 @@ public class BranchStaffService {
         return member(account, branch, entries);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StaffMember update(Long branchId, Long accountId, UpdateRoles request) {
         Branch branch = managedBranch(branchId);
         assertActive(branch);
         List<Role> selected = resolveRoles(branch, request.roles());
-        Account account =
-                accounts.findForAssignmentUpdate(accountId, branch.getRestaurant().getId())
-                        .orElseThrow(BranchStaffService::staffDenied);
+        Account account = lockAccount(branch, accountId);
         List<Assignment> all = new ArrayList<>(assignments.findByAccountId(accountId));
         List<Assignment> local = branchAssignments(all, branchId);
-        if (!canEdit(account, local, all)) throw staffDenied();
+        if (account.getStatus() != AccountStatus.ACTIVE || !canManage(account, local, all))
+            throw staffDenied();
         List<String> before = roleCodes(local);
         if (!request.expected().equals(Set.copyOf(before))) {
             throw new ConflictException(
@@ -153,7 +239,76 @@ public class BranchStaffService {
                 .forEach(all::add);
         List<String> after = request.roles().stream().sorted().toList();
         recordChange(account, branch, before, after, "Cập nhật phân công nhân viên chi nhánh");
+        notifications.notifyManagementUpdated(branch.getRestaurant().getId());
         return member(account, branch, all);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public StaffMember resetPassword(Long branchId, Long accountId, ResetPassword request) {
+        Branch branch = managedBranch(branchId);
+        assertActive(branch);
+        Account account = lockAccount(branch, accountId);
+        List<Assignment> local = exclusivelyManagedAssignments(account, branchId);
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new InvalidParamException("Mật khẩu không được vượt quá 72 byte.");
+        }
+        account.setPasswordHash(passwordEncoder.encode(request.password()));
+        refreshTokens.deleteByAccountId(accountId);
+        recordAccountChange(
+                account, branch, null, "passwordReset=true", "Đặt lại mật khẩu nhân viên");
+        return member(account, branch, local);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void remove(Long branchId, Long accountId) {
+        Branch branch = managedBranch(branchId);
+        assertActive(branch);
+        Account account = lockAccount(branch, accountId);
+        List<Assignment> all = assignments.findByAccountId(accountId);
+        List<Assignment> local = branchAssignments(all, branchId);
+        if (!canManage(account, local, all)) throw staffDenied();
+        local.forEach(assignment -> assignment.softDelete(null));
+        recordChange(account, branch, roleCodes(local), List.of(), "Gỡ nhân viên khỏi chi nhánh");
+        if (local.size() == all.size() && account.getStatus() == AccountStatus.ACTIVE) {
+            account.setStatus(AccountStatus.INACTIVE);
+            refreshTokens.deleteByAccountId(accountId);
+            recordAccountChange(
+                    account,
+                    branch,
+                    "status=ACTIVE",
+                    "status=INACTIVE",
+                    "Vô hiệu hóa tài khoản sau khi gỡ phân công cuối cùng");
+        } else {
+            notifications.notifyManagementUpdated(branch.getRestaurant().getId());
+        }
+    }
+
+    private Account lockAccount(Branch branch, Long accountId) {
+        return accounts.findForAssignmentUpdate(accountId, branch.getRestaurant().getId())
+                .orElseThrow(BranchStaffService::staffDenied);
+    }
+
+    private List<Assignment> exclusivelyManagedAssignments(Account account, Long branchId) {
+        List<Assignment> all = assignments.findByAccountId(account.getId());
+        List<Assignment> local = branchAssignments(all, branchId);
+        if (!canManage(account, local, all) || local.size() != all.size()) throw staffDenied();
+        return local;
+    }
+
+    private void recordAccountChange(
+            Account account, Branch branch, String before, String after, String reason) {
+        audit.recordInTransaction(
+                AuditEvent.builder()
+                        .entityType("Account")
+                        .entityId(account.getId())
+                        .branchId(branch.getId())
+                        .restaurantId(branch.getRestaurant().getId())
+                        .actionType(AuditAction.PERMISSION_CHANGE)
+                        .valueBefore(before)
+                        .valueAfter(after)
+                        .reason(reason + " · " + account.getUsername())
+                        .build());
+        notifications.notifyManagementUpdated(branch.getRestaurant().getId());
     }
 
     private Branch managedBranch(Long branchId) {
@@ -197,7 +352,13 @@ public class BranchStaffService {
     }
 
     private StaffMember member(Account account, Branch branch, List<Assignment> entries) {
-        List<Assignment> local = branchAssignments(entries, branch.getId());
+        List<Assignment> active =
+                entries.stream()
+                        .filter(entry -> !Boolean.TRUE.equals(entry.getIsDeleted()))
+                        .toList();
+        List<Assignment> local = branchAssignments(active, branch.getId());
+        boolean subordinate = canManage(account, local, active);
+        boolean manageable = branch.getStatus() == BranchStatus.ACTIVE && subordinate;
         return new StaffMember(
                 account.getId(),
                 account.getFullName(),
@@ -205,7 +366,10 @@ public class BranchStaffService {
                 account.getEmployeeCode(),
                 account.getStatus(),
                 roleCodes(local),
-                branch.getStatus() == BranchStatus.ACTIVE && canEdit(account, local, entries));
+                manageable && account.getStatus() == AccountStatus.ACTIVE,
+                manageable && local.size() == active.size(),
+                manageable,
+                tenantGuard.isSelf(account.getId()) || subordinate);
     }
 
     private List<Assignment> branchAssignments(List<Assignment> entries, Long branchId) {
@@ -218,16 +382,14 @@ public class BranchStaffService {
                 .toList();
     }
 
-    private boolean canEdit(Account account, List<Assignment> local, List<Assignment> all) {
-        return account.getStatus() == AccountStatus.ACTIVE
-                && !tenantGuard.isSelf(account.getId())
+    private boolean canManage(Account account, List<Assignment> local, List<Assignment> all) {
+        return !tenantGuard.isSelf(account.getId())
                 && !local.isEmpty()
-                && local.stream()
+                && all.stream()
                         .allMatch(
                                 entry ->
                                         entry.getRole().getScope() == RoleScope.BRANCH
-                                                && STAFF_ROLES.contains(entry.getRole().getCode()))
-                && all.stream().noneMatch(entry -> entry.getRole().getScope() != RoleScope.BRANCH);
+                                                && STAFF_ROLES.contains(entry.getRole().getCode()));
     }
 
     private List<String> roleCodes(List<Assignment> entries) {
@@ -240,7 +402,7 @@ public class BranchStaffService {
 
     private static AccessDeniedException staffDenied() {
         return new AccessDeniedException(
-                "Bạn chỉ được chỉnh phân công của Phục vụ và Thu ngân tại chi nhánh mình.");
+                "Bạn không có quyền thực hiện thao tác này với nhân viên hoặc tài khoản này.");
     }
 
     private void recordChange(

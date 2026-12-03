@@ -65,3 +65,4 @@ deploy/ec2/*.pem
 !docs/sql/2026-11-22-operational-permissions.sql
 !docs/sql/2026-11-26-table-open-notifications.sql
 !docs/sql/2026-11-27-staff-contact.sql
+!docs/sql/2026-12-03-takeaway-sessions.sql

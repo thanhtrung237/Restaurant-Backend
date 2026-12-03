@@ -15,7 +15,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -49,7 +48,11 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                     sendError(response, request, "Token không hợp lệ, vui lòng đăng nhập lại");
                     return;
                 }
-                UserDetails userDetails = accountUserDetailsService.loadByAccountId(accountId);
+                var userDetails = accountUserDetailsService.loadByAccountId(accountId);
+                if (!userDetails.isEnabled()) {
+                    sendError(response, request, "Tài khoản đã bị vô hiệu hóa");
+                    return;
+                }
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(

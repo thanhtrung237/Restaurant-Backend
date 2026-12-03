@@ -52,7 +52,8 @@ public class GuestWebSocketInterceptor implements ChannelInterceptor {
                 if (staff != null)
                     SecurityContextHolder.getContext().setAuthentication(authenticateStaff(staff));
                 if (destination != null
-                        && destination.matches("/topic/session/[0-9]+/(item-status|session-updated)")) {
+                        && destination.matches(
+                                "/topic/session/[0-9]+/(item-status|session-updated)")) {
                     Long id = Long.valueOf(destination.split("/")[3]);
                     if (staff != null) guests.require(id, false);
                     else {
@@ -79,7 +80,8 @@ public class GuestWebSocketInterceptor implements ChannelInterceptor {
                                 attributes == null ? null : (String) attributes.get("guestToken"),
                                 session,
                                 false);
-                        if (!restaurantId.equals(session.getBranch().getRestaurant().getId())) deny();
+                        if (!restaurantId.equals(session.getBranch().getRestaurant().getId()))
+                            deny();
                     }
                 } else if (staff != null
                         && destination != null
@@ -90,8 +92,10 @@ public class GuestWebSocketInterceptor implements ChannelInterceptor {
                         && destination.matches("/topic/restaurant/[0-9]+/operations-updated")) {
                     var auth = SecurityContextHolder.getContext().getAuthentication();
                     if (auth.getAuthorities().stream()
-                            .noneMatch(authority -> ("ROLE_" + TenantGuard.ROLE_MANAGER)
-                                    .equals(authority.getAuthority()))) deny();
+                            .noneMatch(
+                                    authority ->
+                                            ("ROLE_" + TenantGuard.ROLE_MANAGER)
+                                                    .equals(authority.getAuthority()))) deny();
                     tenantGuard.assertRestaurant(Long.valueOf(destination.split("/")[3]));
                 } else if (staff != null
                         && "/topic/platform/structure-updated".equals(destination)

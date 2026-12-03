@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.assignment.AssignmentAddRequest;
 import com.group.restaurant.dtos.response.assignment.AssignmentResponse;
 import com.group.restaurant.enums.AccountStatus;
@@ -19,6 +18,7 @@ import com.group.restaurant.repositories.BranchRepository;
 import com.group.restaurant.repositories.RoleRepository;
 import com.group.restaurant.services.AssignmentService;
 import com.group.restaurant.services.AuditLogService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
 import com.group.restaurant.utils.TenantGuard;
@@ -93,13 +93,17 @@ public class AssignmentServiceImpl implements AssignmentService {
                     "Vai trò cấp nền tảng/nhà hàng không được chỉ định chi nhánh");
         }
 
+        lockRestaurantAccount(account);
         Assignment assignment = assignmentMapper.toEntity(request);
         assignment.setAccount(account);
         assignment.setRole(role);
         assignment.setBranch(branch);
 
         Assignment savedAssignment = assignmentRepository.save(assignment);
-        orderNotificationService.notifyManagementUpdated(assignment.getAccount().getRestaurant() == null ? null : assignment.getAccount().getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                assignment.getAccount().getRestaurant() == null
+                        ? null
+                        : assignment.getAccount().getRestaurant().getId());
 
         auditLogService.record(
                 AuditEvent.builder()
@@ -159,10 +163,14 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Override
     public void deleteAssignment(Long id) {
         Assignment assignment = findAssignmentById(id);
+        lockRestaurantAccount(assignment.getAccount());
         assertNotLastManagerAssignment(assignment);
         assignment.softDelete(null);
         assignmentRepository.save(assignment);
-        orderNotificationService.notifyManagementUpdated(assignment.getAccount().getRestaurant() == null ? null : assignment.getAccount().getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                assignment.getAccount().getRestaurant() == null
+                        ? null
+                        : assignment.getAccount().getRestaurant().getId());
 
         auditLogService.record(
                 AuditEvent.builder()
@@ -180,6 +188,14 @@ public class AssignmentServiceImpl implements AssignmentService {
                                         + assignment.getRole().getCode())
                         .reason("Thu hồi vai trò của tài khoản")
                         .build());
+    }
+
+    private void lockRestaurantAccount(Account account) {
+        if (account.getRestaurant() != null) {
+            accountRepository
+                    .findForAssignmentUpdate(account.getId(), account.getRestaurant().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản"));
+        }
     }
 
     /**

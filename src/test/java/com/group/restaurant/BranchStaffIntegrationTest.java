@@ -6,15 +6,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.group.restaurant.configurations.jwt.AccountUserDetails;
+import com.group.restaurant.configurations.jwt.JwtUtil;
+import com.group.restaurant.enums.AccountStatus;
 import com.group.restaurant.enums.RoleScope;
 import com.group.restaurant.models.Account;
 import com.group.restaurant.models.Assignment;
 import com.group.restaurant.models.Branch;
+import com.group.restaurant.models.RefreshToken;
 import com.group.restaurant.models.Restaurant;
 import com.group.restaurant.models.Role;
 import com.group.restaurant.repositories.AccountRepository;
 import com.group.restaurant.repositories.AssignmentRepository;
+import com.group.restaurant.repositories.RefreshTokenRepository;
 import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -33,6 +38,8 @@ class BranchStaffIntegrationTest {
     @Autowired EntityManager entities;
     @Autowired AccountRepository accounts;
     @Autowired AssignmentRepository assignments;
+    @Autowired RefreshTokenRepository refreshTokens;
+    @Autowired JwtUtil jwt;
 
     @Test
     void createsAndReassignsStaffWithinManagedBranch() throws Exception {
@@ -93,14 +100,37 @@ class BranchStaffIntegrationTest {
                 .isTrue();
         assertThat(created.getPhone()).isEqualTo("0321234567");
         assertThat(created.getHireDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 25));
-        mvc.perform(post(path, local.getId()).with(authentication(auth))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(create.replace("new_staff", "duplicate_phone")))
+        String detailPath = path + "/{accountId}";
+        mvc.perform(get(detailPath, local.getId(), created.getId()).with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.employee.roles[0]").value("WAITER"))
+                .andExpect(jsonPath("$.data.phone").value("0321234567"))
+                .andExpect(jsonPath("$.data.hireDate").value("2026-11-25"))
+                .andExpect(jsonPath("$.data.employee.passwordHash").doesNotExist());
+        mvc.perform(get(detailPath, local.getId(), actor.getId()).with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.employee.editable").value(false));
+        mvc.perform(
+                        get(detailPath, local.getId(), remoteEmployee.getId())
+                                .with(authentication(auth)))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        get(detailPath, local.getId(), protectedEmployee.getId())
+                                .with(authentication(auth)))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post(path, local.getId())
+                                .with(authentication(auth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(create.replace("new_staff", "duplicate_phone")))
                 .andExpect(status().isConflict());
-        mvc.perform(post(path, local.getId()).with(authentication(auth))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(create.replace("new_staff", "invalid_phone")
-                                .replace("0321234567", "0401234567")))
+        mvc.perform(
+                        post(path, local.getId())
+                                .with(authentication(auth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        create.replace("new_staff", "invalid_phone")
+                                                .replace("0321234567", "0401234567")))
                 .andExpect(status().isBadRequest());
         assertThat(assignments.findByAccountId(created.getId()))
                 .singleElement()
@@ -108,8 +138,39 @@ class BranchStaffIntegrationTest {
                         assignment ->
                                 assertThat(assignment.getBranch().getId())
                                         .isEqualTo(local.getId()));
+        String profilePath = detailPath + "/profile";
+        String profile =
+                """
+                {"fullName":"Updated Employee","phone":"0981234567",
+                 "email":"employee@example.com","hireDate":"2026-11-26"}
+                """;
+        for (var target : java.util.List.of(actor, remoteEmployee, protectedEmployee)) {
+            mvc.perform(
+                            put(profilePath, local.getId(), target.getId())
+                                    .with(authentication(auth))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(profile))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(
+                        put(profilePath, local.getId(), created.getId())
+                                .with(authentication(auth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(profile))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.employee.fullName").value("Updated Employee"))
+                .andExpect(jsonPath("$.data.employee.username").value("new_staff"))
+                .andExpect(jsonPath("$.data.phone").value("0981234567"))
+                .andExpect(jsonPath("$.data.email").value("employee@example.com"))
+                .andExpect(jsonPath("$.data.hireDate").value("2026-11-26"));
         assign(created, waiter, outside);
         entities.flush();
+        mvc.perform(
+                        put(profilePath, local.getId(), created.getId())
+                                .with(authentication(auth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(profile))
+                .andExpect(status().isForbidden());
 
         String update = "{\"expected\":[\"WAITER\"],\"roles\":[\"CASHIER\"]}";
         mvc.perform(
@@ -156,6 +217,90 @@ class BranchStaffIntegrationTest {
                                 .setParameter("branchId", local.getId())
                                 .getSingleResult())
                 .isEqualTo(2L);
+    }
+
+    @Test
+    void managerCanResetPasswordAndRemoveAssignmentsWhileRetainingAccountHistory()
+            throws Exception {
+        var restaurant = restaurant("STAFF-OPS");
+        var local = branch(restaurant, "OPS-01");
+        var outside = branch(restaurant, "OPS-02");
+        var manager = role(restaurant, "BRANCH_MANAGER", RoleScope.BRANCH);
+        var waiter = role(restaurant, "WAITER", RoleScope.BRANCH);
+        var actor = account(restaurant, "manager", manager, local);
+        var employee = account(restaurant, "employee", waiter, local);
+        var shared = account(restaurant, "shared", waiter, local);
+        assign(shared, waiter, outside);
+        var protectedEmployee = account(restaurant, "protected", waiter, local);
+        assign(protectedEmployee, manager, outside);
+        entities.flush();
+
+        var auth = auth(actor);
+        String path = "/api/v1/branches/{branchId}/staff/{accountId}";
+        String password = "{\"password\":\"New789Password!\"}";
+        String employeePath = "/api/v1/accounts/{id}";
+        String oldToken = "Bearer " + jwt.generateAccessToken(employee);
+        String refreshToken = jwt.generateRefreshToken(employee);
+        refreshTokens.save(
+                RefreshToken.builder()
+                        .account(employee)
+                        .token(refreshToken)
+                        .expiryDate(LocalDate.now().plusDays(1))
+                        .build());
+        mvc.perform(get(employeePath, employee.getId()).header("Authorization", oldToken))
+                .andExpect(status().isOk());
+
+        for (var target : java.util.List.of(actor, shared, protectedEmployee)) {
+            mvc.perform(
+                            put(path + "/password", local.getId(), target.getId())
+                                    .with(authentication(auth))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(password))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(
+                        delete(path, local.getId(), protectedEmployee.getId())
+                                .with(authentication(auth)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(
+                        put(path + "/password", local.getId(), employee.getId())
+                                .with(authentication(auth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(password))
+                .andExpect(status().isOk());
+        assertThat(
+                        new BCryptPasswordEncoder()
+                                .matches("New789Password!", employee.getPasswordHash()))
+                .isTrue();
+        assertThat(refreshTokens.findByToken(refreshToken)).isEmpty();
+        mvc.perform(get(employeePath, employee.getId()).header("Authorization", oldToken))
+                .andExpect(status().isOk());
+
+        mvc.perform(delete(path, local.getId(), shared.getId()).with(authentication(auth)))
+                .andExpect(status().isNoContent());
+        assertThat(shared.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        assertThat(assignments.findByAccountId(shared.getId()))
+                .extracting(a -> a.getBranch().getId())
+                .containsExactly(outside.getId());
+        mvc.perform(delete(path, local.getId(), employee.getId()).with(authentication(auth)))
+                .andExpect(status().isNoContent());
+        assertThat(accounts.findById(employee.getId())).isPresent();
+        assertThat(employee.getStatus()).isEqualTo(AccountStatus.INACTIVE);
+        assertThat(assignments.findByAccountId(employee.getId())).isEmpty();
+        mvc.perform(get(employeePath, employee.getId()).header("Authorization", oldToken))
+                .andExpect(status().isUnauthorized());
+        assertThat(
+                        entities.createQuery(
+                                        """
+                        select log.valueAfter from AuditLog log
+                        where log.entityType = 'Account' and log.entityId = :id and log.branch.id = :branch
+                        """,
+                                        String.class)
+                                .setParameter("id", employee.getId())
+                                .setParameter("branch", local.getId())
+                                .getResultList())
+                .containsExactlyInAnyOrder("passwordReset=true", "status=INACTIVE");
     }
 
     private Restaurant restaurant(String code) {
