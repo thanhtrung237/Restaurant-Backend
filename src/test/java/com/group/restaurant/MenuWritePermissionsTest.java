@@ -313,6 +313,51 @@ class MenuWritePermissionsTest {
                 .andExpect(jsonPath("$.data.length()").value(1));
     }
 
+    @Test
+    void customerMenuFollowsCategoryOrderAcrossSharedAndBranchDishes() throws Exception {
+        category.setDisplayOrder(1);
+        Category drinks =
+                Category.builder()
+                        .restaurant(restaurant)
+                        .name("Đồ uống")
+                        .status(CategoryStatus.ACTIVE)
+                        .displayOrder(2)
+                        .build();
+        entities.persist(drinks);
+        var manager = staff("MANAGER", RoleScope.RESTAURANT);
+        createDish(manager, null);
+        var branchDish = dishBody(ownBranch.getId());
+        branchDish.put("categoryId", drinks.getId());
+        mvc.perform(withJson(post("/api/v1/dishes"), manager, branchDish))
+                .andExpect(status().isCreated());
+
+        String menu = "/api/v1/branches/{id}/menu";
+        mvc.perform(get(menu, ownBranch.getId()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data[*].categoryName").value(contains("Khai vị", "Đồ uống")));
+
+        mvc.perform(
+                        withJson(
+                                put("/api/v1/categories/{id}", drinks.getId()),
+                                manager,
+                                Map.of("displayOrder", 0)))
+                .andExpect(status().isOk());
+        mvc.perform(get(menu, ownBranch.getId()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data[*].categoryName").value(contains("Đồ uống", "Khai vị")));
+
+        mvc.perform(
+                        put("/api/v1/categories/{id}/status", drinks.getId())
+                                .param("status", "INACTIVE")
+                                .with(authentication(manager)))
+                .andExpect(status().isOk());
+        mvc.perform(get(menu, ownBranch.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].categoryName").value(contains("Khai vị")));
+    }
+
     private long createDish(UsernamePasswordAuthenticationToken auth, Long branchId)
             throws Exception {
         var response =

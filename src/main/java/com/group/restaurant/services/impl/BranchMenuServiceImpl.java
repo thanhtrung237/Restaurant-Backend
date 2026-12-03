@@ -6,6 +6,7 @@ import com.group.restaurant.enums.DishStatus;
 import com.group.restaurant.enums.StockStatus;
 import com.group.restaurant.exceptions.ResourceNotFoundException;
 import com.group.restaurant.models.Branch;
+import com.group.restaurant.models.Category;
 import com.group.restaurant.models.Dish;
 import com.group.restaurant.models.DishOverride;
 import com.group.restaurant.repositories.BranchDishStockRepository;
@@ -16,6 +17,8 @@ import com.group.restaurant.services.BranchMenuService;
 import com.group.restaurant.utils.TenantGuard;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -77,6 +80,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
                         .collect(Collectors.toMap(s -> s.getDish().getId(), s -> s.getStatus()));
 
         List<BranchMenuItemResponse> result = new ArrayList<>();
+        Map<Long, Integer> categoryOrders = new HashMap<>();
 
         Long restaurantId = branch.getRestaurant().getId();
         List<Dish> restaurantDishes =
@@ -86,6 +90,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
                         : dishRepository.findByRestaurantIdAndBranchIsNull(restaurantId);
 
         for (Dish dish : restaurantDishes) {
+            recordCategoryOrder(dish, categoryOrders);
             DishOverride override = overrideMap.get(dish.getId());
 
             boolean isHidden = override != null && Boolean.TRUE.equals(override.getIsHidden());
@@ -132,6 +137,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
                         : dishRepository.findByBranchId(branchId);
 
         for (Dish dish : branchSpecificDishes) {
+            recordCategoryOrder(dish, categoryOrders);
             StockStatus stock = stockMap.getOrDefault(dish.getId(), StockStatus.AVAILABLE);
 
             result.add(
@@ -162,6 +168,21 @@ public class BranchMenuServiceImpl implements BranchMenuService {
                             .build());
         }
 
+        result.sort(
+                Comparator.comparing((BranchMenuItemResponse item) -> item.getCategoryId() == null)
+                        .thenComparing(
+                                item -> categoryOrders.get(item.getCategoryId()),
+                                Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(
+                                BranchMenuItemResponse::getCategoryId,
+                                Comparator.nullsLast(Comparator.naturalOrder())));
         return result;
+    }
+
+    private void recordCategoryOrder(Dish dish, Map<Long, Integer> categoryOrders) {
+        Category category = dish.getCategory();
+        if (category != null) {
+            categoryOrders.putIfAbsent(category.getId(), category.getDisplayOrder());
+        }
     }
 }
