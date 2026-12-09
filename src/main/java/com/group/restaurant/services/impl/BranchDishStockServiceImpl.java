@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.response.branchDishStock.BranchDishStockResponse;
 import com.group.restaurant.enums.OperationalPermission;
 import com.group.restaurant.enums.StockStatus;
@@ -14,6 +13,7 @@ import com.group.restaurant.repositories.BranchRepository;
 import com.group.restaurant.repositories.DishRepository;
 import com.group.restaurant.services.BranchDishStockService;
 import com.group.restaurant.services.OperationalPermissionService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -88,8 +88,12 @@ public class BranchDishStockServiceImpl implements BranchDishStockService {
         // FR-MNU-03: Mở bán lại tất cả món đang hết tại chi nhánh
         int count = stockRepository.resetStockForBranch(branchId);
         if (count > 0) {
-            branchRepository.findById(branchId)
-                    .ifPresent(branch -> orderNotificationService.notifyMenuUpdated(branch.getRestaurant().getId()));
+            branchRepository
+                    .findById(branchId)
+                    .ifPresent(
+                            branch ->
+                                    orderNotificationService.notifyMenuUpdated(
+                                            branch.getRestaurant().getId()));
         }
         log.info("Restored {} dishes to AVAILABLE at branch {}", count, branchId);
         return count;

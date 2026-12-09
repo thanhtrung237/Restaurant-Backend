@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.dish.DishAddRequest;
 import com.group.restaurant.dtos.request.dish.DishUpdateRequest;
 import com.group.restaurant.dtos.response.base.PageResponse;
@@ -23,6 +22,7 @@ import com.group.restaurant.repositories.DishRepository;
 import com.group.restaurant.repositories.OrderDetailRepository;
 import com.group.restaurant.repositories.RestaurantRepository;
 import com.group.restaurant.services.DishService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;
 import java.util.Objects;
@@ -86,6 +86,8 @@ public class DishServiceImpl implements DishService {
         }
 
         dish.setBranch(branch);
+        dish.setAiImage(
+                dish.isAiImage() && dish.getImageUrl() != null && !dish.getImageUrl().isBlank());
 
         Dish saved = dishRepository.save(dish);
         orderNotificationService.notifyMenuUpdated(dish.getRestaurant().getId());
@@ -101,7 +103,17 @@ public class DishServiceImpl implements DishService {
                     findMenuCategory(request.getCategoryId(), dish.getRestaurant().getId()));
         }
 
+        String previousImage = dish.getImageUrl();
         dishMapper.updateEntity(dish, request);
+        if (request.getImageUrl() != null) {
+            if (request.getImageUrl().isBlank()) {
+                dish.setImageUrl(null);
+                dish.setAiImage(false);
+            } else if (request.getAiImage() != null
+                    || !Objects.equals(previousImage, dish.getImageUrl())) {
+                dish.setAiImage(Boolean.TRUE.equals(request.getAiImage()));
+            }
+        }
         Dish updated = dishRepository.save(dish);
         orderNotificationService.notifyMenuUpdated(dish.getRestaurant().getId());
         return dishMapper.toResponse(updated);

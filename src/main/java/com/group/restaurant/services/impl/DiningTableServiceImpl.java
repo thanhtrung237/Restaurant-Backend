@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
@@ -31,6 +30,7 @@ import com.group.restaurant.repositories.DiningTableRepository;
 import com.group.restaurant.repositories.TableSessionRepository;
 import com.group.restaurant.services.DiningTableService;
 import com.group.restaurant.services.OperationalPermissionService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -377,7 +377,8 @@ public class DiningTableServiceImpl implements DiningTableService {
             String code = "QR-B" + table.getBranch().getId() + "-" + cleanName;
             table.setQrCode(code);
             diningTableRepository.save(table);
-            orderNotificationService.notifyManagementUpdated(table.getBranch().getRestaurant().getId());
+            orderNotificationService.notifyManagementUpdated(
+                    table.getBranch().getRestaurant().getId());
         }
 
         // Trả về URL hoàn chỉnh để FE biết nội dung cần mã hoá vào QR code

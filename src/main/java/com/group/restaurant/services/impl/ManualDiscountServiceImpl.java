@@ -13,6 +13,7 @@ import com.group.restaurant.mappers.ManualDiscountMapper;
 import com.group.restaurant.models.Invoice;
 import com.group.restaurant.models.InvoiceDiscountApproval;
 import com.group.restaurant.models.ManualDiscount;
+import com.group.restaurant.repositories.AccountRepository;
 import com.group.restaurant.repositories.InvoiceRepository;
 import com.group.restaurant.repositories.ManualDiscountRepository;
 import com.group.restaurant.repositories.PaymentRepository;
@@ -39,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ManualDiscountServiceImpl implements ManualDiscountService {
 
     private final ManualDiscountRepository manualDiscountRepository;
+    private final AccountRepository accountRepository;
     private final InvoiceRepository invoiceRepository;
     private final ManualDiscountMapper manualDiscountMapper;
     private final AuditLogService auditLogService;
@@ -106,20 +108,22 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
         if (invoice.getDiscountApproval() != null) {
             throw new ConflictException("Hóa đơn đã có yêu cầu chiết khấu đang chờ duyệt.");
         }
-        if (!tenantGuard.canManageBranch(invoice.getBranch().getId())) {
+        Long branchId = invoice.getBranch().getId();
+        if (tenantGuard.isCashierAtBranch(branchId) || !tenantGuard.canManageBranch(branchId)) {
             if (discount != null) validateInvoiceDiscount(invoice, discount);
             requestApproval(invoice, discount);
             return;
         }
-        applyDiscount(invoice, discount);
+        applyDiscount(invoice, discount, securityUtils.getCurrentAccountId(), null);
     }
 
-    private void applyDiscount(Invoice invoice, ManualDiscountAddRequest discount) {
+    private void applyDiscount(
+            Invoice invoice, ManualDiscountAddRequest discount, Long appliedBy, Long approvedBy) {
         if (discount == null) {
             removeInvoiceDiscounts(invoice);
             invoiceService.recalculatePendingInvoice(invoice.getId());
         } else {
-            saveInvoiceDiscount(invoice, discount);
+            saveInvoiceDiscount(invoice, discount, appliedBy, approvedBy);
         }
     }
 
@@ -139,13 +143,19 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
         }
     }
 
-    private ManualDiscount saveInvoiceDiscount(Invoice invoice, ManualDiscountAddRequest request) {
+    private ManualDiscount saveInvoiceDiscount(
+            Invoice invoice, ManualDiscountAddRequest request, Long appliedBy, Long approvedBy) {
         validateInvoiceDiscount(invoice, request);
         removeInvoiceDiscounts(invoice);
         ManualDiscount saved =
                 saveAndAudit(
                         ManualDiscount.builder()
                                 .invoice(invoice)
+                                .appliedBy(accountRepository.getReferenceById(appliedBy))
+                                .approvedBy(
+                                        approvedBy == null
+                                                ? null
+                                                : accountRepository.getReferenceById(approvedBy))
                                 .type(request.getType())
                                 .value(request.getValue())
                                 .reason(request.getReason().trim())
@@ -188,7 +198,11 @@ public class ManualDiscountServiceImpl implements ManualDiscountService {
                 discount.setValue(request.getValue());
                 discount.setReason(request.getReason());
             }
-            applyDiscount(invoice, discount);
+            applyDiscount(
+                    invoice,
+                    discount,
+                    request.getRequestedBy(),
+                    securityUtils.getCurrentAccountId());
         }
         if (!approved) orderNotificationService.notifySessionUpdated(invoice.getTableSession());
         recordApproval(

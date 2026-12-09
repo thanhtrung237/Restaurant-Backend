@@ -30,6 +30,7 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
     private final InvoiceRepository invoiceRepository;
     private final BranchRepository branchRepository;
     private final GeminiAiService geminiAiService;
+    private final com.group.restaurant.utils.SecurityUtils security;
 
     private static final List<InvoiceStatus> PAID_STATUSES =
             List.of(InvoiceStatus.PAID, InvoiceStatus.ISSUED);
@@ -41,6 +42,18 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
     @Transactional(readOnly = true)
     public AnomalyReportResponse detectAnomalies(
             List<Long> branchIds, LocalDateTime from, LocalDateTime to) {
+        return detect(branchIds, from, to, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AnomalyReportResponse detectForInvestigation(
+            List<Long> branchIds, LocalDateTime from, LocalDateTime to) {
+        return detect(branchIds, from, to, false);
+    }
+
+    private AnomalyReportResponse detect(
+            List<Long> branchIds, LocalDateTime from, LocalDateTime to, boolean enrich) {
         if (branchIds == null || branchIds.isEmpty()) {
             throw new IllegalArgumentException("Danh sách chi nhánh không được để trống");
         }
@@ -48,6 +61,14 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
         // Cache map branch id -> name
         Map<Long, String> branchNameMap = new HashMap<>();
         List<Branch> branches = branchRepository.findAllById(branchIds);
+        var tenantIds = branches.stream().map(b -> b.getRestaurant().getId()).distinct().toList();
+        if (tenantIds.size() != 1
+                || branches.size() != new HashSet<>(branchIds).size()
+                || (enrich
+                        && !Objects.equals(
+                                tenantIds.getFirst(), security.getCurrentRestaurantId())))
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Chi nhánh ngoài phạm vi nhà hàng.");
         for (Branch b : branches) {
             branchNameMap.put(b.getId(), b.getName());
         }
@@ -99,7 +120,7 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
                                 .metrics(metrics)
                                 .build();
 
-                geminiAiService.enrichAnomalyWithAi(alert);
+                if (enrich) geminiAiService.enrichAnomalyWithAi(alert);
                 alerts.add(alert);
             }
         } catch (Exception e) {
@@ -134,6 +155,9 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
                 Map<String, Object> metrics = new LinkedHashMap<>();
                 metrics.put("sessionId", sId);
                 metrics.put("branchId", bId);
+                if (row[5] instanceof Number invoiceId) {
+                    metrics.put("invoiceId", invoiceId.longValue());
+                }
                 metrics.put("tableName", tableName);
                 metrics.put("cancelledCount", count);
                 metrics.put("cancelledAmount", amount);
@@ -154,7 +178,7 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
                                 .metrics(metrics)
                                 .build();
 
-                geminiAiService.enrichAnomalyWithAi(alert);
+                if (enrich) geminiAiService.enrichAnomalyWithAi(alert);
                 alerts.add(alert);
             }
         } catch (Exception e) {
@@ -204,6 +228,7 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
 
                     Map<String, Object> metrics = new LinkedHashMap<>();
                     metrics.put("invoiceId", inv.getId());
+                    if (!enrich) metrics.put("branchId", bId);
                     metrics.put("invoiceNumber", inv.getInvoiceNumber());
                     metrics.put("manualDiscountAmount", manualDiscount);
                     metrics.put("discountPercent", Math.round(discountPercent * 10.0) / 10.0);
@@ -230,7 +255,7 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
                                     .metrics(metrics)
                                     .build();
 
-                    geminiAiService.enrichAnomalyWithAi(alert);
+                    if (enrich) geminiAiService.enrichAnomalyWithAi(alert);
                     alerts.add(alert);
                 }
             }
@@ -261,7 +286,7 @@ public class AnomalyDetectionServiceImpl implements AnomalyDetectionService {
                                 .count();
 
         // Sinh bản tin điều hành tóm tắt
-        String executiveSummary = geminiAiService.generateExecutiveSummary(alerts);
+        String executiveSummary = enrich ? geminiAiService.generateExecutiveSummary(alerts) : null;
 
         return AnomalyReportResponse.builder()
                 .totalAnomalies(alerts.size())

@@ -23,6 +23,8 @@ public class DishResponse {
     private String taxGroup;
     private String kitchenStationType;
     private String imageUrl;
+
+    private Boolean aiImage;
     private Boolean soldByWeight;
     private DishStatus status;
     private String description;

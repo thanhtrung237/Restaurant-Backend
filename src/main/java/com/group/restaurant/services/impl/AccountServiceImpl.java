@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.account.AccountAddRequest;
 import com.group.restaurant.dtos.request.account.AccountUpdateRequest;
 import com.group.restaurant.dtos.response.account.AccountResponse;
@@ -22,6 +21,7 @@ import com.group.restaurant.repositories.RestaurantRepository;
 import com.group.restaurant.repositories.RoleRepository;
 import com.group.restaurant.services.AccountService;
 import com.group.restaurant.services.AuditLogService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
 import com.group.restaurant.utils.TenantGuard;
@@ -93,7 +93,8 @@ public class AccountServiceImpl implements AccountService {
         // QĐ-03: mã nhân viên do hệ thống sinh, client không gửi.
         account.setEmployeeCode(generateEmployeeCode(restaurant.getId()));
         Account savedAccount = saveAccount(account);
-        orderNotificationService.notifyManagementUpdated(account.getRestaurant() == null ? null : account.getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                account.getRestaurant() == null ? null : account.getRestaurant().getId());
 
         // POST /accounts also serves Platform Admin onboarding for restaurant owners.
         if (tenantGuard.isPlatformAdmin()) {
@@ -130,15 +131,20 @@ public class AccountServiceImpl implements AccountService {
         if (request.getPhone() != null) {
             String phone = request.getPhone().strip();
             if (!phone.equals(account.getPhone())) {
-                request.setPhone(validatePhone(
-                        account.getRestaurant() == null ? null : account.getRestaurant().getId(), phone));
+                request.setPhone(
+                        validatePhone(
+                                account.getRestaurant() == null
+                                        ? null
+                                        : account.getRestaurant().getId(),
+                                phone));
             } else {
                 request.setPhone(phone);
             }
         }
         accountMapper.updateEntity(account, request);
         Account updatedAccount = saveAccount(account);
-        orderNotificationService.notifyManagementUpdated(account.getRestaurant() == null ? null : account.getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                account.getRestaurant() == null ? null : account.getRestaurant().getId());
 
         return buildAccountResponse(updatedAccount);
     }
@@ -149,8 +155,10 @@ public class AccountServiceImpl implements AccountService {
             throw new InvalidParamException(
                     "Số điện thoại phải có 10 chữ số, bắt đầu bằng 0 và có đầu số di động Việt Nam hợp lệ.");
         }
-        if (restaurantId != null && accountRepository.existsByRestaurantIdAndPhone(restaurantId, phone)) {
-            throw new ConflictException("Số điện thoại đã được dùng bởi nhân viên trong nhà hàng này.");
+        if (restaurantId != null
+                && accountRepository.existsByRestaurantIdAndPhone(restaurantId, phone)) {
+            throw new ConflictException(
+                    "Số điện thoại đã được dùng bởi nhân viên trong nhà hàng này.");
         }
         return phone;
     }
@@ -160,9 +168,11 @@ public class AccountServiceImpl implements AccountService {
             return accountRepository.saveAndFlush(account);
         } catch (org.springframework.dao.DataIntegrityViolationException exception) {
             String detail = exception.getMostSpecificCause().getMessage();
-            if (detail != null && detail.toLowerCase(java.util.Locale.ROOT)
-                    .contains("uk_account_restaurant_phone")) {
-                throw new ConflictException("Số điện thoại đã được dùng bởi nhân viên trong nhà hàng này.");
+            if (detail != null
+                    && detail.toLowerCase(java.util.Locale.ROOT)
+                            .contains("uk_account_restaurant_phone")) {
+                throw new ConflictException(
+                        "Số điện thoại đã được dùng bởi nhân viên trong nhà hàng này.");
             }
             throw exception;
         }
@@ -325,7 +335,8 @@ public class AccountServiceImpl implements AccountService {
         AccountStatus previous = account.getStatus();
         account.setStatus(status);
         accountRepository.save(account);
-        orderNotificationService.notifyManagementUpdated(account.getRestaurant() == null ? null : account.getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                account.getRestaurant() == null ? null : account.getRestaurant().getId());
 
         auditLogService.record(
                 AuditEvent.builder()
@@ -356,7 +367,8 @@ public class AccountServiceImpl implements AccountService {
 
         account.setPasswordHash(hashPassword(newPassword));
         accountRepository.save(account);
-        orderNotificationService.notifyManagementUpdated(account.getRestaurant() == null ? null : account.getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                account.getRestaurant() == null ? null : account.getRestaurant().getId());
     }
 
     @Override
@@ -369,7 +381,8 @@ public class AccountServiceImpl implements AccountService {
 
         account.setPasswordHash(hashPassword(newPassword));
         accountRepository.save(account);
-        orderNotificationService.notifyManagementUpdated(account.getRestaurant() == null ? null : account.getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                account.getRestaurant() == null ? null : account.getRestaurant().getId());
 
         // KHÔNG ghi mật khẩu (kể cả hash) vào valueAfter — nhật ký là dữ liệu đọc được
         // bởi mọi quản trị viên. Chỉ ghi sự kiện "đã reset".
@@ -399,7 +412,8 @@ public class AccountServiceImpl implements AccountService {
 
         account.softDelete(null);
         accountRepository.save(account);
-        orderNotificationService.notifyManagementUpdated(account.getRestaurant() == null ? null : account.getRestaurant().getId());
+        orderNotificationService.notifyManagementUpdated(
+                account.getRestaurant() == null ? null : account.getRestaurant().getId());
     }
 
     /**

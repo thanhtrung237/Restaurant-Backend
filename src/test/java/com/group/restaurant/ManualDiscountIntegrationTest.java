@@ -100,6 +100,7 @@ class ManualDiscountIntegrationTest {
 
         var staff = staff(restaurant, branch, "CASHIER", 903L);
         var manager = staff(restaurant, branch, "BRANCH_MANAGER", 904L);
+        var cashierWithManagerRole = staff(restaurant, branch, "CASHIER", 905L, "BRANCH_MANAGER");
 
         mvc.perform(
                         get("/api/v1/table-sessions/{id}/bill-preview", session.getId())
@@ -194,11 +195,36 @@ class ManualDiscountIntegrationTest {
                 .andExpect(jsonPath("$.data.discountApprovalPending").value(false))
                 .andExpect(jsonPath("$.data.grandTotal").value(47_250));
 
+        discountRequest(cashierWithManagerRole, invoiceId, 1)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.discountApprovalPending").value(true))
+                .andExpect(jsonPath("$.data.totalManualDiscount").value(0))
+                .andExpect(jsonPath("$.data.grandTotal").value(47_250));
+        var mixedRoleApproval = approvalBody(cashierWithManagerRole, invoiceId);
+        decideDiscount(cashierWithManagerRole, invoiceId, mixedRoleApproval)
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post("/api/v1/manual-discounts/invoice/{id}/approval/cancel", invoiceId)
+                                .with(authentication(cashierWithManagerRole))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(mixedRoleApproval))
+                .andExpect(status().isOk());
+
         putDiscount(staff, manager, invoiceId, 15_000, 31_500);
         putDiscount(staff, manager, invoiceId, 10_000, 36_750);
         putDiscount(staff, manager, invoiceId, 10_000, 36_750);
         entities.flush();
         entities.clear();
+        var appliedDiscount =
+                entities.createQuery(
+                                "select d from ManualDiscount d where d.invoice.id = :id",
+                                ManualDiscount.class)
+                        .setParameter("id", invoiceId)
+                        .getSingleResult();
+        org.assertj.core.api.Assertions.assertThat(appliedDiscount.getAppliedBy().getId())
+                .isEqualTo(((AccountUserDetails) staff.getPrincipal()).getAccountId());
+        org.assertj.core.api.Assertions.assertThat(appliedDiscount.getApprovedBy().getId())
+                .isEqualTo(((AccountUserDetails) manager.getPrincipal()).getAccountId());
 
         mvc.perform(
                         get("/api/v1/invoices/session/{id}", session.getId())
@@ -337,17 +363,39 @@ class ManualDiscountIntegrationTest {
     }
 
     private UsernamePasswordAuthenticationToken staff(
-            Restaurant restaurant, Branch branch, String code, Long id) {
-        var role = Role.builder().code(code).scope(RoleScope.BRANCH).build();
+            Restaurant restaurant, Branch branch, String code, Long id, String... additionalRoles) {
         var account =
                 Account.builder()
-                        .id(id)
                         .username("discount-test-" + id)
+                        .fullName("Discount tester " + id)
+                        .employeeCode("DT" + id)
+                        .passwordHash("unused-for-mock-authentication")
                         .restaurant(restaurant)
                         .build();
-        account.setAssignments(
-                List.of(Assignment.builder().account(account).branch(branch).role(role).build()));
-        var principal = new AccountUserDetails(account);
+        entities.persist(account);
+        var principalAccount =
+                Account.builder()
+                        .id(account.getId())
+                        .username(account.getUsername())
+                        .restaurant(restaurant)
+                        .build();
+        var codes = new java.util.ArrayList<>(List.of(additionalRoles));
+        codes.add(code);
+        principalAccount.setAssignments(
+                codes.stream()
+                        .map(
+                                roleCode ->
+                                        Assignment.builder()
+                                                .account(principalAccount)
+                                                .branch(branch)
+                                                .role(
+                                                        Role.builder()
+                                                                .code(roleCode)
+                                                                .scope(RoleScope.BRANCH)
+                                                                .build())
+                                                .build())
+                        .toList());
+        var principal = new AccountUserDetails(principalAccount);
         return new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
     }
 

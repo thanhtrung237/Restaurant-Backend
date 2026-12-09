@@ -13,8 +13,8 @@ import com.group.restaurant.models.*;
 import com.group.restaurant.repositories.*;
 import com.group.restaurant.services.BranchDishStockService;
 import com.group.restaurant.services.guest.GuestAdmissionService;
-import java.math.BigDecimal;
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -113,7 +113,11 @@ class GuestAdmissionConcurrencyTest {
             var push = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             push.setDestination(topic);
             var message = MessageBuilder.createMessage(new byte[0], push.getMessageHeaders());
-            await().until(() -> !broker.getSubscriptionRegistry().findSubscriptions(message).isEmpty());
+            await().until(
+                            () ->
+                                    !broker.getSubscriptionRegistry()
+                                            .findSubscriptions(message)
+                                            .isEmpty());
 
             var gate = new CountDownLatch(1);
             try (var pool = Executors.newFixedThreadPool(2)) {
@@ -156,66 +160,103 @@ class GuestAdmissionConcurrencyTest {
                         });
     }
 
-
     @Test
     void guestReceivesStockResetOverSockJsOnlyAfterCommit() throws Exception {
         var tx = new TransactionTemplate(transactionManager);
-        Long[] ids = tx.execute(status -> {
-            var restaurant = new Restaurant();
-            restaurant.setCode(UUID.randomUUID().toString());
-            restaurant.setName("Stock realtime");
-            restaurants.save(restaurant);
-            var branch = new Branch();
-            branch.setRestaurant(restaurant);
-            branch.setCode("S");
-            branch.setName("Stock branch");
-            branches.save(branch);
-            tables.save(DiningTable.builder().branch(branch).name("Stock table").qrCode("STOCK-WS").build());
-            var category = categories.save(Category.builder().restaurant(restaurant)
-                    .name("Menu").status(CategoryStatus.ACTIVE).build());
-            var dish = dishes.save(Dish.builder().restaurant(restaurant).category(category)
-                    .name("Stock dish").basePrice(BigDecimal.TEN).soldByWeight(false)
-                    .status(DishStatus.ACTIVE).build());
-            stocks.save(BranchDishStock.builder().branch(branch).dish(dish).status(StockStatus.OUT_OF_STOCK).build());
-            return new Long[] { restaurant.getId(), branch.getId(), dish.getId() };
-        });
-        var access = admission.enter(
-                new GuestAdmissionService.AccessRequest(ids[1], "STOCK-WS", 2, null, null),
-                UUID.randomUUID().toString());
-        var stomp = new WebSocketStompClient(
-                new SockJsClient(List.of(new WebSocketTransport(new StandardWebSocketClient()))));
+        Long[] ids =
+                tx.execute(
+                        status -> {
+                            var restaurant = new Restaurant();
+                            restaurant.setCode(UUID.randomUUID().toString());
+                            restaurant.setName("Stock realtime");
+                            restaurants.save(restaurant);
+                            var branch = new Branch();
+                            branch.setRestaurant(restaurant);
+                            branch.setCode("S");
+                            branch.setName("Stock branch");
+                            branches.save(branch);
+                            tables.save(
+                                    DiningTable.builder()
+                                            .branch(branch)
+                                            .name("Stock table")
+                                            .qrCode("STOCK-WS")
+                                            .build());
+                            var category =
+                                    categories.save(
+                                            Category.builder()
+                                                    .restaurant(restaurant)
+                                                    .name("Menu")
+                                                    .status(CategoryStatus.ACTIVE)
+                                                    .build());
+                            var dish =
+                                    dishes.save(
+                                            Dish.builder()
+                                                    .restaurant(restaurant)
+                                                    .category(category)
+                                                    .name("Stock dish")
+                                                    .basePrice(BigDecimal.TEN)
+                                                    .soldByWeight(false)
+                                                    .status(DishStatus.ACTIVE)
+                                                    .build());
+                            stocks.save(
+                                    BranchDishStock.builder()
+                                            .branch(branch)
+                                            .dish(dish)
+                                            .status(StockStatus.OUT_OF_STOCK)
+                                            .build());
+                            return new Long[] {restaurant.getId(), branch.getId(), dish.getId()};
+                        });
+        var access =
+                admission.enter(
+                        new GuestAdmissionService.AccessRequest(ids[1], "STOCK-WS", 2, null, null),
+                        UUID.randomUUID().toString());
+        var stomp =
+                new WebSocketStompClient(
+                        new SockJsClient(
+                                List.of(new WebSocketTransport(new StandardWebSocketClient()))));
         var connectHeaders = new StompHeaders();
         connectHeaders.set("X-Guest-Token", access.token());
         var frames = new LinkedBlockingQueue<byte[]>();
         StompSession socket = null;
         try {
-            socket = stomp.connectAsync("http://127.0.0.1:" + port + "/ws",
-                    new WebSocketHttpHeaders(), connectHeaders, new StompSessionHandlerAdapter() {})
-                    .get(10, TimeUnit.SECONDS);
+            socket =
+                    stomp.connectAsync(
+                                    "http://127.0.0.1:" + port + "/ws",
+                                    new WebSocketHttpHeaders(),
+                                    connectHeaders,
+                                    new StompSessionHandlerAdapter() {})
+                            .get(10, TimeUnit.SECONDS);
             String topic = "/topic/restaurant/" + ids[0] + "/menu-updated";
             var subscription = new StompHeaders();
             subscription.setDestination(topic);
             subscription.set("X-Guest-Session", access.session().getId().toString());
-            socket.subscribe(subscription, new StompFrameHandler() {
-                @Override
-                public Type getPayloadType(StompHeaders frame) {
-                    return byte[].class;
-                }
+            socket.subscribe(
+                    subscription,
+                    new StompFrameHandler() {
+                        @Override
+                        public Type getPayloadType(StompHeaders frame) {
+                            return byte[].class;
+                        }
 
-                @Override
-                public void handleFrame(StompHeaders frame, Object payload) {
-                    frames.add((byte[]) payload);
-                }
-            });
+                        @Override
+                        public void handleFrame(StompHeaders frame, Object payload) {
+                            frames.add((byte[]) payload);
+                        }
+                    });
             var push = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             push.setDestination(topic);
             var message = MessageBuilder.createMessage(new byte[0], push.getMessageHeaders());
-            await().until(() -> !broker.getSubscriptionRegistry().findSubscriptions(message).isEmpty());
+            await().until(
+                            () ->
+                                    !broker.getSubscriptionRegistry()
+                                            .findSubscriptions(message)
+                                            .isEmpty());
 
-            tx.executeWithoutResult(status -> {
-                assertThat(stockService.resetStockForBranch(ids[1])).isEqualTo(1);
-                status.setRollbackOnly();
-            });
+            tx.executeWithoutResult(
+                    status -> {
+                        assertThat(stockService.resetStockForBranch(ids[1])).isEqualTo(1);
+                        status.setRollbackOnly();
+                    });
             assertThat(frames.poll(350, TimeUnit.MILLISECONDS)).isNull();
             assertThat(stockService.isAvailable(ids[1], ids[2])).isFalse();
 
@@ -251,7 +292,12 @@ class GuestAdmissionConcurrencyTest {
                                     .passwordHash("unused")
                                     .build();
                     account.getAssignments()
-                            .add(Assignment.builder().account(account).role(role).branch(branch).build());
+                            .add(
+                                    Assignment.builder()
+                                            .account(account)
+                                            .role(role)
+                                            .branch(branch)
+                                            .build());
                     return jwt.generateAccessToken(accounts.save(account));
                 });
     }

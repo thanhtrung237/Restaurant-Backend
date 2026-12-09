@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.optionItem.OptionItemAddRequest;
 import com.group.restaurant.dtos.request.optionItem.OptionItemUpdateRequest;
 import com.group.restaurant.dtos.response.base.PageResponse;
@@ -12,6 +11,7 @@ import com.group.restaurant.models.OptionItem;
 import com.group.restaurant.repositories.OptionGroupRepository;
 import com.group.restaurant.repositories.OptionItemRepository;
 import com.group.restaurant.services.OptionItemService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -48,7 +48,8 @@ public class OptionItemServiceImpl implements OptionItemService {
         optionItem.setOptionGroup(optionGroup);
 
         OptionItem saved = optionItemRepository.save(optionItem);
-        orderNotificationService.notifyMenuUpdated(optionItem.getOptionGroup().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                optionItem.getOptionGroup().getRestaurant().getId());
         return optionItemMapper.toResponse(saved);
     }
 
@@ -58,7 +59,8 @@ public class OptionItemServiceImpl implements OptionItemService {
 
         optionItemMapper.updateEntity(optionItem, request);
         OptionItem saved = optionItemRepository.save(optionItem);
-        orderNotificationService.notifyMenuUpdated(optionItem.getOptionGroup().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                optionItem.getOptionGroup().getRestaurant().getId());
         return optionItemMapper.toResponse(saved);
     }
 
@@ -128,7 +130,8 @@ public class OptionItemServiceImpl implements OptionItemService {
         // Soft delete
         optionItem.softDelete(null);
         optionItemRepository.save(optionItem);
-        orderNotificationService.notifyMenuUpdated(optionItem.getOptionGroup().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                optionItem.getOptionGroup().getRestaurant().getId());
     }
 
     private OptionItem findById(Long id) {

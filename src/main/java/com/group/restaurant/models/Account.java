@@ -15,7 +15,8 @@ import org.hibernate.annotations.SQLRestriction;
             @UniqueConstraint(
                     name = "uk_account_restaurant_username",
                     columnNames = {"restaurant_id", "username"}),
-            @UniqueConstraint(name = "uk_account_restaurant_phone",
+            @UniqueConstraint(
+                    name = "uk_account_restaurant_phone",
                     columnNames = {"restaurant_id", "phone"})
         })
 @SQLRestriction("is_deleted = false")

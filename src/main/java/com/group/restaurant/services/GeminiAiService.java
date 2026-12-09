@@ -37,8 +37,7 @@ public class GeminiAiService {
             String url =
                     "https://generativelanguage.googleapis.com/v1beta/models/"
                             + model
-                            + ":generateContent?key="
-                            + apiKey.trim();
+                            + ":generateContent";
 
             String prompt =
                     String.format(
@@ -78,6 +77,7 @@ public class GeminiAiService {
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("x-goog-api-key", apiKey.trim());
 
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
@@ -104,7 +104,7 @@ public class GeminiAiService {
         } catch (Exception e) {
             log.warn(
                     "Gemini API call failed or timed out: {}. Falling back to rule-based engine.",
-                    e.getMessage());
+                    e.getClass().getSimpleName());
         }
 
         applyFallbackExplanation(alert);
@@ -126,8 +126,7 @@ public class GeminiAiService {
             String url =
                     "https://generativelanguage.googleapis.com/v1beta/models/"
                             + model
-                            + ":generateContent?key="
-                            + apiKey.trim();
+                            + ":generateContent";
 
             StringBuilder sb = new StringBuilder();
             for (AnomalyAlert a : alerts) {
@@ -165,6 +164,7 @@ public class GeminiAiService {
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("x-goog-api-key", apiKey.trim());
 
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
@@ -185,7 +185,8 @@ public class GeminiAiService {
             }
         } catch (Exception e) {
             log.warn(
-                    "Gemini Executive summary failed: {}. Using fallback summary.", e.getMessage());
+                    "Gemini Executive summary failed: {}. Using fallback summary.",
+                    e.getClass().getSimpleName());
         }
 
         return buildFallbackExecutiveSummary(alerts);

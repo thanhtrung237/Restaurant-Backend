@@ -111,6 +111,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
                             .dishName(dish.getName())
                             .description(dish.getDescription())
                             .imageUrl(dish.getImageUrl())
+                            .aiImage(dish.isAiImage())
                             .kitchenStationType(dish.getKitchenStationType())
                             .soldByWeight(dish.getSoldByWeight())
                             .categoryId(
@@ -146,6 +147,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
                             .dishName(dish.getName())
                             .description(dish.getDescription())
                             .imageUrl(dish.getImageUrl())
+                            .aiImage(dish.isAiImage())
                             .kitchenStationType(dish.getKitchenStationType())
                             .soldByWeight(dish.getSoldByWeight())
                             .categoryId(

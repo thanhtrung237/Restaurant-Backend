@@ -16,6 +16,8 @@ public class BranchMenuItemResponse {
     private String dishName;
     private String description;
     private String imageUrl;
+
+    private Boolean aiImage;
     private String kitchenStationType;
     private Boolean soldByWeight;
     private Long categoryId;

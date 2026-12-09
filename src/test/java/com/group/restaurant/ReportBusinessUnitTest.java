@@ -22,7 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ReportBusinessUnitTest {
-    private static final PromotionSelection NO_PROMOTION = PromotionSelection.locked(null, null, null);
+    private static final PromotionSelection NO_PROMOTION =
+            PromotionSelection.locked(null, null, null);
 
     // The locked-promotion path uses only the in-memory inputs below.
     private final BillCalculator calculator = new BillCalculator(null, null, null);
@@ -56,8 +57,11 @@ class ReportBusinessUnitTest {
     @Test
     @DisplayName("TC04 Tính món theo cân")
     void usesWeightForWeightedDish() {
-        var detail = OrderDetail.builder().priceAtOrderTime(money(200000))
-                .weightKg(new BigDecimal("0.35")).build();
+        var detail =
+                OrderDetail.builder()
+                        .priceAtOrderTime(money(200000))
+                        .weightKg(new BigDecimal("0.35"))
+                        .build();
         assertTotal(calculate(List.of(detail)), 70000);
     }
 
@@ -97,7 +101,11 @@ class ReportBusinessUnitTest {
     @Test
     @DisplayName("TC09 Áp dụng khuyến mãi hóa đơn đã chốt")
     void usesLockedInvoicePromotion() {
-        var bill = calculate(List.of(line(100000)), List.of(), PromotionSelection.locked(1L, "Promo", money(20000)));
+        var bill =
+                calculate(
+                        List.of(line(100000)),
+                        List.of(),
+                        PromotionSelection.locked(1L, "Promo", money(20000)));
         assertThat(bill.getOrderPromotionId()).isEqualTo(1L);
         assertTotal(bill, 80000);
     }
@@ -105,7 +113,11 @@ class ReportBusinessUnitTest {
     @Test
     @DisplayName("TC10 Giới hạn khuyến mãi cấp hóa đơn")
     void capsInvoicePromotion() {
-        var bill = calculate(List.of(line(40000)), List.of(), PromotionSelection.locked(1L, "Promo", money(60000)));
+        var bill =
+                calculate(
+                        List.of(line(40000)),
+                        List.of(),
+                        PromotionSelection.locked(1L, "Promo", money(60000)));
         assertThat(bill.getOrderPromotionDiscount()).isEqualByComparingTo(money(40000));
         assertTotal(bill, 0);
     }
@@ -120,8 +132,11 @@ class ReportBusinessUnitTest {
     @Test
     @DisplayName("TC12 Tính phần trăm sau khi trừ khuyến mãi")
     void calculatesPercentageAfterPromotion() {
-        var bill = calculate(List.of(line(100000)), List.of(discount(DiscountType.PERCENTAGE, 10)),
-                PromotionSelection.locked(1L, "Promo", money(20000)));
+        var bill =
+                calculate(
+                        List.of(line(100000)),
+                        List.of(discount(DiscountType.PERCENTAGE, 10)),
+                        PromotionSelection.locked(1L, "Promo", money(20000)));
         assertThat(bill.getManualDiscount()).isEqualByComparingTo(money(8000));
         assertTotal(bill, 72000);
     }
@@ -140,7 +155,11 @@ class ReportBusinessUnitTest {
     @DisplayName("TC14 Tính phí dịch vụ sau chiết khấu")
     void calculatesServiceFeeAfterDiscount() {
         session.setServiceFeeRateAtOpen(money(5));
-        var bill = calculate(List.of(line(100000)), List.of(discount(DiscountType.FIXED_AMOUNT, 20000)), NO_PROMOTION);
+        var bill =
+                calculate(
+                        List.of(line(100000)),
+                        List.of(discount(DiscountType.FIXED_AMOUNT, 20000)),
+                        NO_PROMOTION);
         assertThat(bill.getServiceFee()).isEqualByComparingTo(money(4000));
         assertTotal(bill, 84000);
     }
@@ -183,8 +202,15 @@ class ReportBusinessUnitTest {
     void preservesStoredInvoiceTotals() {
         session.setVatRateAtOpen(money(10));
         branch.setVatAppliedOnServiceFee(false);
-        var invoice = Invoice.builder().tableSession(session).branch(branch).subTotalBeforeDiscount(money(100000))
-                .serviceFee(money(5000)).vatAmount(money(10500)).grandTotal(money(115500)).build();
+        var invoice =
+                Invoice.builder()
+                        .tableSession(session)
+                        .branch(branch)
+                        .subTotalBeforeDiscount(money(100000))
+                        .serviceFee(money(5000))
+                        .vatAmount(money(10500))
+                        .grandTotal(money(115500))
+                        .build();
         var bill = calculator.describeInvoice(invoice, List.of());
         assertThat(bill.isVatOnServiceFee()).isTrue();
         assertTotal(bill, 115500);
@@ -260,7 +286,9 @@ class ReportBusinessUnitTest {
     }
 
     private BillBreakdown calculate(
-            List<OrderDetail> details, List<ManualDiscount> discounts, PromotionSelection promotion) {
+            List<OrderDetail> details,
+            List<ManualDiscount> discounts,
+            PromotionSelection promotion) {
         return calculator.calculate(session, branch, details, discounts, promotion);
     }
 

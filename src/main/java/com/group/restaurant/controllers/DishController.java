@@ -25,6 +25,33 @@ import org.springframework.web.bind.annotation.*;
 public class DishController {
 
     private final DishService dishService;
+    private final com.group.restaurant.services.DishImageGenerationService images;
+
+    public record ImageRequest(
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive
+                    Long restaurantId,
+            @jakarta.validation.constraints.Positive Long branchId,
+            @jakarta.validation.constraints.Positive Long dishId,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 200)
+                    String name,
+            @jakarta.validation.constraints.Size(max = 1000) String description,
+            @jakarta.validation.constraints.Size(max = 250) String style) {}
+
+    @PostMapping("/image-preview")
+    @PreAuthorize("hasAnyRole('MANAGER', 'BRANCH_MANAGER')")
+    public ResponseSuccess<com.group.restaurant.services.DishImageGenerationService.Preview>
+            generateImage(@Valid @RequestBody ImageRequest request) {
+        return new ResponseSuccess<>(
+                OK,
+                "Đã tạo ảnh xem trước",
+                images.generate(
+                        request.restaurantId(),
+                        request.branchId(),
+                        request.dishId(),
+                        request.name(),
+                        request.description(),
+                        request.style()));
+    }
 
     // Quản trị nhà hàng quản lý món gốc (FR-MNU-02)
     // Quản lý chi nhánh tạo món riêng cho chi nhánh (FR-MNU-04)

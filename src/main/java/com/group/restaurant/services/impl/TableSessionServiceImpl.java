@@ -440,8 +440,11 @@ public class TableSessionServiceImpl implements TableSessionService {
                 tableSessionRepository
                         .findForUpdate(id)
                         .orElseThrow(
-                                () -> new ResourceNotFoundException("Không tìm thấy phiên bàn với ID: " + id));
-        tenantGuard.assertBranchAssigned(session.getBranch().getId(), TenantGuard.ROLE_BRANCH_MANAGER);
+                                () ->
+                                        new ResourceNotFoundException(
+                                                "Không tìm thấy phiên bàn với ID: " + id));
+        tenantGuard.assertBranchAssigned(
+                session.getBranch().getId(), TenantGuard.ROLE_BRANCH_MANAGER);
         if (session.getStatus() == TableSessionStatus.RESERVED) {
             permissions.require(session.getBranch().getId(), OperationalPermission.RESERVE_TABLE);
         }

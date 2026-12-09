@@ -123,7 +123,9 @@ public class OrderNotificationServiceImpl implements OrderNotificationService {
     @Override
     public void notifyManagementUpdated(Long restaurantId) {
         if (restaurantId != null)
-            send("/topic/restaurant/" + restaurantId + "/management-updated", Map.of("changed", true));
+            send(
+                    "/topic/restaurant/" + restaurantId + "/management-updated",
+                    Map.of("changed", true));
     }
 
     @Override
@@ -139,7 +141,8 @@ public class OrderNotificationServiceImpl implements OrderNotificationService {
         send("/topic/branch/" + session.getBranch().getId() + "/session-updated", payload);
         if (session.getBranch().getRestaurant() != null) {
             send(
-                    "/topic/restaurant/" + session.getBranch().getRestaurant().getId()
+                    "/topic/restaurant/"
+                            + session.getBranch().getRestaurant().getId()
                             + "/operations-updated",
                     Map.of("changed", true));
         }

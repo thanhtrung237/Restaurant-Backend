@@ -86,25 +86,55 @@ class ReportBusinessIntegrationTest {
 
         var table = DiningTable.builder().branch(branch).name("Bàn 5").build();
         entities.persist(table);
-        session = TableSession.builder().table(table).branch(branch)
-                .status(TableSessionStatus.WAITING_FOR_PAY).build();
+        session =
+                TableSession.builder()
+                        .table(table)
+                        .branch(branch)
+                        .status(TableSessionStatus.WAITING_FOR_PAY)
+                        .build();
         entities.persist(session);
         var order = Order.builder().tableSession(session).build();
         entities.persist(order);
 
-        var category = Category.builder().restaurant(restaurant).name("Món chính")
-                .status(CategoryStatus.ACTIVE).build();
+        var category =
+                Category.builder()
+                        .restaurant(restaurant)
+                        .name("Món chính")
+                        .status(CategoryStatus.ACTIVE)
+                        .build();
         entities.persist(category);
-        dish = Dish.builder().restaurant(restaurant).category(category).name("Phở")
-                .basePrice(MEAL_PRICE).soldByWeight(false).status(DishStatus.ACTIVE).build();
+        dish =
+                Dish.builder()
+                        .restaurant(restaurant)
+                        .category(category)
+                        .name("Phở")
+                        .basePrice(MEAL_PRICE)
+                        .soldByWeight(false)
+                        .status(DishStatus.ACTIVE)
+                        .build();
         entities.persist(dish);
-        entities.persist(OrderDetail.builder().order(order).tableSession(session).dish(dish)
-                .quantity(1).priceAtOrderTime(MEAL_PRICE).price(MEAL_PRICE)
-                .status(OrderDetailStatus.SERVED).build());
-        invoice = Invoice.builder().order(order).branch(branch).tableSession(session)
-                .invoiceNumber("REPORT-001").subTotalBeforeDiscount(MEAL_PRICE)
-                .totalPromotionDiscount(BigDecimal.ZERO).totalManualDiscount(BigDecimal.ZERO)
-                .grandTotal(MEAL_PRICE).status(InvoiceStatus.PENDING).build();
+        entities.persist(
+                OrderDetail.builder()
+                        .order(order)
+                        .tableSession(session)
+                        .dish(dish)
+                        .quantity(1)
+                        .priceAtOrderTime(MEAL_PRICE)
+                        .price(MEAL_PRICE)
+                        .status(OrderDetailStatus.SERVED)
+                        .build());
+        invoice =
+                Invoice.builder()
+                        .order(order)
+                        .branch(branch)
+                        .tableSession(session)
+                        .invoiceNumber("REPORT-001")
+                        .subTotalBeforeDiscount(MEAL_PRICE)
+                        .totalPromotionDiscount(BigDecimal.ZERO)
+                        .totalManualDiscount(BigDecimal.ZERO)
+                        .grandTotal(MEAL_PRICE)
+                        .status(InvoiceStatus.PENDING)
+                        .build();
         entities.persist(invoice);
 
         cashier = staff(restaurant, "CASHIER");
@@ -115,8 +145,9 @@ class ReportBusinessIntegrationTest {
     @Test
     @DisplayName("TC27 Tải bản xem trước qua API")
     void readsBillPreview() throws Exception {
-        mvc.perform(get("/api/v1/table-sessions/{id}/bill-preview", session.getId())
-                .with(authentication(cashier)))
+        mvc.perform(
+                        get("/api/v1/table-sessions/{id}/bill-preview", session.getId())
+                                .with(authentication(cashier)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.grandTotal").value(100000));
     }
@@ -155,7 +186,8 @@ class ReportBusinessIntegrationTest {
     @Test
     @DisplayName("TC32 Quản lý áp dụng giảm tay trực tiếp")
     void managerAppliesDiscountDirectly() throws Exception {
-        putDiscount(manager, 10000).andExpect(status().isOk())
+        putDiscount(manager, 10000)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.discountApprovalPending").value(false))
                 .andExpect(jsonPath("$.data.grandTotal").value(90000));
     }
@@ -163,7 +195,8 @@ class ReportBusinessIntegrationTest {
     @Test
     @DisplayName("TC33 Thu ngân gửi yêu cầu duyệt")
     void cashierRequestsApproval() throws Exception {
-        putDiscount(cashier, 10000).andExpect(status().isOk())
+        putDiscount(cashier, 10000)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.discountApprovalPending").value(true))
                 .andExpect(jsonPath("$.data.grandTotal").value(100000));
     }
@@ -182,7 +215,8 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC35 Quản lý duyệt yêu cầu")
     void approvesDiscountRequest() throws Exception {
         putDiscount(cashier, 10000).andExpect(status().isOk());
-        decide(true).andExpect(status().isOk())
+        decide(true)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.grandTotal").value(90000))
                 .andExpect(jsonPath("$.data.discountApprovalPending").value(false));
     }
@@ -191,7 +225,8 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC36 Quản lý từ chối yêu cầu")
     void rejectsDiscountRequest() throws Exception {
         putDiscount(cashier, 10000).andExpect(status().isOk());
-        decide(false).andExpect(status().isOk())
+        decide(false)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.grandTotal").value(100000))
                 .andExpect(jsonPath("$.data.discountApprovalPending").value(false));
     }
@@ -200,7 +235,8 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC37 Thay khoản giảm cũ bằng khoản mới")
     void replacesDiscountWithoutAccumulating() throws Exception {
         putDiscount(manager, 10000).andExpect(status().isOk());
-        putDiscount(manager, 15000).andExpect(status().isOk())
+        putDiscount(manager, 15000)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalManualDiscount").value(15000))
                 .andExpect(jsonPath("$.data.grandTotal").value(85000));
     }
@@ -277,8 +313,10 @@ class ReportBusinessIntegrationTest {
     @Test
     @DisplayName("TC47 Chặn phát hành trước khi thu đủ")
     void blocksIssuingUnpaidInvoice() throws Exception {
-        mvc.perform(post("/api/v1/invoices/{id}/issue", invoice.getId())
-                .with(authentication(cashier))).andExpect(status().isConflict());
+        mvc.perform(
+                        post("/api/v1/invoices/{id}/issue", invoice.getId())
+                                .with(authentication(cashier)))
+                .andExpect(status().isConflict());
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
     }
 
@@ -286,7 +324,8 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC48 Đọc thông báo trong chi nhánh")
     void listsUnreadBranchNotification() throws Exception {
         notice(StaffNotification.Type.STAFF_CALL);
-        inbox(cashier).andExpect(status().isOk())
+        inbox(cashier)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].tableName").value("Bàn 5"))
                 .andExpect(jsonPath("$.data[0].read").value(false));
     }
@@ -295,8 +334,10 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC49 Đánh dấu đọc riêng theo tài khoản")
     void tracksReadStateSeparatelyForEachAccount() throws Exception {
         var n = notice(StaffNotification.Type.STAFF_CALL);
-        mvc.perform(put(NOTICES + "/{id}/read", branch.getId(), n.getId())
-                .with(authentication(cashier))).andExpect(status().isNoContent());
+        mvc.perform(
+                        put(NOTICES + "/{id}/read", branch.getId(), n.getId())
+                                .with(authentication(cashier)))
+                .andExpect(status().isNoContent());
         inbox(cashier).andExpect(jsonPath("$.data[0].read").value(true));
         inbox(manager).andExpect(jsonPath("$.data[0].read").value(false));
     }
@@ -305,8 +346,10 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC50 Chặn đánh dấu đã xử lý cho loại không hỗ trợ")
     void rejectsResolvingNewOrderNotification() throws Exception {
         var n = notice(StaffNotification.Type.NEW_ORDER);
-        mvc.perform(put(NOTICES + "/{id}/resolve", branch.getId(), n.getId())
-                .with(authentication(cashier))).andExpect(status().isConflict());
+        mvc.perform(
+                        put(NOTICES + "/{id}/resolve", branch.getId(), n.getId())
+                                .with(authentication(cashier)))
+                .andExpect(status().isConflict());
         assertThat(n.getResolvedAt()).isNull();
     }
 
@@ -314,7 +357,8 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC51 Quét QR lấy thông tin bàn")
     void readsTableFromValidQr() throws Exception {
         var table = qrTable();
-        lookupQr(table.getQrCode()).andExpect(status().isOk())
+        lookupQr(table.getQrCode())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tableName").value("Bàn QR"))
                 .andExpect(jsonPath("$.data.locationRequired").value(true));
     }
@@ -329,10 +373,12 @@ class ReportBusinessIntegrationTest {
     @DisplayName("TC53 Khách tại quán yêu cầu mở bàn")
     void createsWaitingSessionForNearbyGuest() throws Exception {
         var table = qrTable();
-        enterQr(table, 10).andExpect(status().isOk())
+        enterQr(table, 10)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.session.status").value("WAITING_FOR_OPEN"))
                 .andExpect(jsonPath("$.data.token").isNotEmpty());
-        inbox(cashier).andExpect(status().isOk())
+        inbox(cashier)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].type").value("TABLE_OPEN_REQUESTED"))
                 .andExpect(jsonPath("$.data[0].tableName").value("Bàn QR"));
     }
@@ -343,7 +389,8 @@ class ReportBusinessIntegrationTest {
         var table = qrTable();
         var first = guestAt(table);
         confirmOpen(first.sessionId());
-        enterQr(table, 10).andExpect(status().isOk())
+        enterQr(table, 10)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.session.id").value(first.sessionId()))
                 .andExpect(jsonPath("$.data.session.status").value("SERVING"));
         assertThat(sessions.findByTableId(table.getId())).hasSize(1);
@@ -376,11 +423,13 @@ class ReportBusinessIntegrationTest {
         submitGuestOrder(guest);
         var savedOrders = orders.findByTableSessionId(guest.sessionId());
         assertThat(savedOrders).hasSize(1);
-        assertThat(details.findByTableSessionId(guest.sessionId())).singleElement()
-                .satisfies(detail -> {
-                    assertThat(detail.getDish().getId()).isEqualTo(dish.getId());
-                    assertThat(detail.getQuantity()).isEqualTo(2);
-                });
+        assertThat(details.findByTableSessionId(guest.sessionId()))
+                .singleElement()
+                .satisfies(
+                        detail -> {
+                            assertThat(detail.getDish().getId()).isEqualTo(dish.getId());
+                            assertThat(detail.getQuantity()).isEqualTo(2);
+                        });
     }
 
     @Test
@@ -389,14 +438,16 @@ class ReportBusinessIntegrationTest {
         var guest = guestAt(qrTable());
         confirmOpen(guest.sessionId());
         submitGuestOrder(guest);
-        details.findByTableSessionId(guest.sessionId()).forEach(
-                detail -> detail.setStatus(OrderDetailStatus.SERVED));
+        details.findByTableSessionId(guest.sessionId())
+                .forEach(detail -> detail.setStatus(OrderDetailStatus.SERVED));
         entities.flush();
-        mvc.perform(post("/api/v1/table-sessions/{id}/request-payment", guest.sessionId())
-                .header("X-Guest-Token", guest.token()))
+        mvc.perform(
+                        post("/api/v1/table-sessions/{id}/request-payment", guest.sessionId())
+                                .header("X-Guest-Token", guest.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("WAITING_FOR_PAY"));
-        inbox(cashier).andExpect(status().isOk())
+        inbox(cashier)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].type").value("PAYMENT_REQUESTED"));
     }
 
@@ -411,51 +462,78 @@ class ReportBusinessIntegrationTest {
     }
 
     private ResultActions lookupQr(String code) throws Exception {
-        return mvc.perform(get("/api/v1/guest/table")
-                .param("branchId", branch.getId().toString()).param("qrCode", code));
+        return mvc.perform(
+                get("/api/v1/guest/table")
+                        .param("branchId", branch.getId().toString())
+                        .param("qrCode", code));
     }
 
     private ResultActions enterQr(DiningTable table, int latitude) throws Exception {
-        return mvc.perform(post("/api/v1/guest/access").contentType(MediaType.APPLICATION_JSON)
-                .content("""
+        return mvc.perform(
+                post("/api/v1/guest/access")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
                         {"branchId":%d,"qrCode":"%s","guestCount":2,
                          "location":{"latitude":%d,"longitude":106,"accuracy":10,"timestamp":%d}}
-                        """.formatted(branch.getId(), table.getQrCode(), latitude,
-                                System.currentTimeMillis())));
+                        """
+                                        .formatted(
+                                                branch.getId(),
+                                                table.getQrCode(),
+                                                latitude,
+                                                System.currentTimeMillis())));
     }
 
     private GuestSession guestAt(DiningTable table) throws Exception {
         var result = enterQr(table, 10).andExpect(status().isOk()).andReturn();
         var data = json.readTree(result.getResponse().getContentAsString()).path("data");
-        return new GuestSession(data.path("session").path("id").asLong(), data.path("token").asText());
+        return new GuestSession(
+                data.path("session").path("id").asLong(), data.path("token").asText());
     }
 
     private void confirmOpen(long sessionId) throws Exception {
         var waiter = staff(branch.getRestaurant(), "WAITER");
-        mvc.perform(post("/api/v1/table-sessions/{id}/confirm-open", sessionId)
-                .with(authentication(waiter)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"guestCount\":2}"))
+        mvc.perform(
+                        post("/api/v1/table-sessions/{id}/confirm-open", sessionId)
+                                .with(authentication(waiter))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"guestCount\":2}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SERVING"));
     }
 
     private void submitGuestOrder(GuestSession guest) throws Exception {
-        mvc.perform(post("/api/v1/orders").header("X-Guest-Token", guest.token())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
+        mvc.perform(
+                        post("/api/v1/orders")
+                                .header("X-Guest-Token", guest.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
                         {"tableSessionId":%d,"items":[{"dishId":%d,"quantity":2}]}
-                        """.formatted(guest.sessionId(), dish.getId())))
+                        """
+                                                .formatted(guest.sessionId(), dish.getId())))
                 .andExpect(status().isCreated());
     }
 
     private record GuestSession(long sessionId, String token) {}
 
     private UsernamePasswordAuthenticationToken staff(Restaurant restaurant, String code) {
-        var role = Role.builder().restaurant(restaurant).name(code).code(code)
-                .scope(RoleScope.BRANCH).build();
+        var role =
+                Role.builder()
+                        .restaurant(restaurant)
+                        .name(code)
+                        .code(code)
+                        .scope(RoleScope.BRANCH)
+                        .build();
         entities.persist(role);
-        var account = Account.builder().restaurant(restaurant).username("report-" + code)
-                .employeeCode("NV-" + code).fullName(code).passwordHash("test-only").build();
+        var account =
+                Account.builder()
+                        .restaurant(restaurant)
+                        .username("report-" + code)
+                        .employeeCode("NV-" + code)
+                        .fullName(code)
+                        .passwordHash("test-only")
+                        .build();
         entities.persist(account);
         var assignment = Assignment.builder().account(account).branch(branch).role(role).build();
         entities.persist(assignment);
@@ -465,39 +543,56 @@ class ReportBusinessIntegrationTest {
     }
 
     private ResultActions share(int expectedTotal) throws Exception {
-        return mvc.perform(post("/api/v1/invoices/{id}/share-quote", invoice.getId())
-                .with(authentication(cashier)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"expectedTotal\":%d}".formatted(expectedTotal)));
+        return mvc.perform(
+                post("/api/v1/invoices/{id}/share-quote", invoice.getId())
+                        .with(authentication(cashier))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedTotal\":%d}".formatted(expectedTotal)));
     }
 
     private ResultActions putDiscount(UsernamePasswordAuthenticationToken actor, int value)
             throws Exception {
-        return mvc.perform(put(DISCOUNTS, invoice.getId())
-                .with(authentication(actor)).contentType(MediaType.APPLICATION_JSON)
-                .content("""
+        return mvc.perform(
+                put(DISCOUNTS, invoice.getId())
+                        .with(authentication(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
                         {"type":"FIXED_AMOUNT","value":%d,"reason":"Điều chỉnh tại quầy"}
-                        """.formatted(value)));
+                        """
+                                        .formatted(value)));
     }
 
     private ResultActions decide(boolean approved) throws Exception {
         String requestId = invoice.getDiscountApproval().getRequestId();
-        return mvc.perform(post(DISCOUNTS + "/approval/{approved}", invoice.getId(), approved)
-                .with(authentication(manager)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"requestId\":\"%s\"}".formatted(requestId)));
+        return mvc.perform(
+                post(DISCOUNTS + "/approval/{approved}", invoice.getId(), approved)
+                        .with(authentication(manager))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\":\"%s\"}".formatted(requestId)));
     }
 
     private ResultActions pay(int amount) throws Exception {
-        return mvc.perform(post("/api/v1/payments")
-                .with(authentication(cashier)).contentType(MediaType.APPLICATION_JSON)
-                .content("""
+        return mvc.perform(
+                post("/api/v1/payments")
+                        .with(authentication(cashier))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
                         {"invoiceId":%d,"method":"CASH","amount":%d,"amountTendered":%d}
-                        """.formatted(invoice.getId(), amount, amount)));
+                        """
+                                        .formatted(invoice.getId(), amount, amount)));
     }
 
     private StaffNotification notice(StaffNotification.Type type) {
-        var notice = StaffNotification.builder().branchId(branch.getId())
-                .tableSessionId(session.getId()).tableName("Bàn 5").type(type)
-                .createdAt(Instant.now()).build();
+        var notice =
+                StaffNotification.builder()
+                        .branchId(branch.getId())
+                        .tableSessionId(session.getId())
+                        .tableName("Bàn 5")
+                        .type(type)
+                        .createdAt(Instant.now())
+                        .build();
         entities.persist(notice);
         entities.flush();
         return notice;

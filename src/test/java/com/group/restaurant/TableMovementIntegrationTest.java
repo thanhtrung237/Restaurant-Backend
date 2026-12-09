@@ -57,13 +57,15 @@ class TableMovementIntegrationTest {
         branch.setName("Chi nhánh kiểm thử");
         entities.persist(branch);
 
-        var account = Account.builder().id(904L).username("movement-test")
-                .restaurant(restaurant).build();
+        var account =
+                Account.builder().id(904L).username("movement-test").restaurant(restaurant).build();
         var role = Role.builder().code("BRANCH_MANAGER").scope(RoleScope.BRANCH).build();
         account.setAssignments(
                 List.of(Assignment.builder().account(account).branch(branch).role(role).build()));
         var principal = new AccountUserDetails(account);
-        staff = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+        staff =
+                new UsernamePasswordAuthenticationToken(
+                        principal, null, principal.getAuthorities());
     }
 
     @Test
@@ -130,22 +132,29 @@ class TableMovementIntegrationTest {
     }
 
     private TableSession session(DiningTable table, int guests, String vat) {
-        var session = TableSession.builder().branch(branch).table(table)
-                .guestCount(guests).vatRateAtOpen(new BigDecimal(vat))
-                .status(TableSessionStatus.SERVING).build();
+        var session =
+                TableSession.builder()
+                        .branch(branch)
+                        .table(table)
+                        .guestCount(guests)
+                        .vatRateAtOpen(new BigDecimal(vat))
+                        .status(TableSessionStatus.SERVING)
+                        .build();
         entities.persist(session);
         return session;
     }
 
     private ResultActions merge(TableSession source, TableSession target) throws Exception {
-        return call("/merge", Map.of(
-                "sourceSessionId", source.getId(), "targetSessionId", target.getId()));
+        return call(
+                "/merge",
+                Map.of("sourceSessionId", source.getId(), "targetSessionId", target.getId()));
     }
 
     private ResultActions call(String path, Map<String, Long> body) throws Exception {
-        return mvc.perform(post("/api/v1/table-sessions" + path)
-                .with(authentication(staff))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(body)));
+        return mvc.perform(
+                post("/api/v1/table-sessions" + path)
+                        .with(authentication(staff))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(body)));
     }
 }

@@ -211,6 +211,13 @@ public class TenantGuard {
         }
     }
 
+    public boolean isCashierAtBranch(Long branchId) {
+        AccountUserDetails details = currentUserOrNull();
+        return details != null
+                && branchId != null
+                && assignmentsMatching(details, ROLE_CASHIER).anyMatch(branchId::equals);
+    }
+
     public boolean canManageBranch(Long branchId) {
         AccountUserDetails details = currentUserOrNull();
         if (details == null || branchId == null) return false;

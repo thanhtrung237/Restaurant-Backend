@@ -16,9 +16,14 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     Optional<AuditLog>
             findFirstByBranchIdAndEntityTypeAndEntityIdAndActionTypeAndValueAfterStartingWithOrderByIdDesc(
-                    Long branchId, String entityType, Long entityId, String actionType, String valuePrefix);
+                    Long branchId,
+                    String entityType,
+                    Long entityId,
+                    String actionType,
+                    String valuePrefix);
 
-    @Query("""
+    @Query(
+            """
             SELECT a FROM AuditLog a LEFT JOIN FETCH a.performedBy
             WHERE a.branch.id = :branchId
               AND a.entityType = 'Invoice'

@@ -94,21 +94,29 @@ class AuthLifecycleIntegrationTest {
                         .andExpect(jsonPath("$.data.roles[0]").value("MANAGER"))
                         .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
                         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
-                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
-                        .andReturn().getResponse();
+                        .andExpect(
+                                header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                        .andExpect(
+                                header().string(
+                                                HttpHeaders.SET_COOKIE,
+                                                containsString("SameSite=Lax")))
+                        .andReturn()
+                        .getResponse();
 
-        String access = json.readTree(response.getContentAsByteArray()).at("/data/accessToken").asText();
+        String access =
+                json.readTree(response.getContentAsByteArray()).at("/data/accessToken").asText();
         String refresh = response.getCookie("refreshToken").getValue();
         jwt.validateToken(access, TokenType.ACCESS_TOKEN);
         jwt.validateToken(refresh, TokenType.REFRESH_TOKEN);
         assertThat(tokens.findByToken(refresh).orElseThrow().getRevoked()).isFalse();
         assertThat(audit.findByPerformedByIdOrderByOccurredAtDesc(account.getId()))
-                .anySatisfy(entry -> {
-                    assertThat(entry.getActionType()).isEqualTo("LOGIN");
-                    assertThat(entry.getValueAfter()).contains("result=SUCCESS", USERNAME)
-                            .doesNotContain(PASSWORD);
-                });
+                .anySatisfy(
+                        entry -> {
+                            assertThat(entry.getActionType()).isEqualTo("LOGIN");
+                            assertThat(entry.getValueAfter())
+                                    .contains("result=SUCCESS", USERNAME)
+                                    .doesNotContain(PASSWORD);
+                        });
     }
 
     @Test
@@ -118,11 +126,13 @@ class AuthLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Sai tên đăng nhập hoặc mật khẩu"))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         assertThat(audit.findByPerformedByIdOrderByOccurredAtDesc(account.getId()))
-                .anySatisfy(entry -> {
-                    assertThat(entry.getActionType()).isEqualTo("LOGIN");
-                    assertThat(entry.getValueAfter()).contains("result=FAILURE", USERNAME)
-                            .doesNotContain("WrongPassword");
-                });
+                .anySatisfy(
+                        entry -> {
+                            assertThat(entry.getActionType()).isEqualTo("LOGIN");
+                            assertThat(entry.getValueAfter())
+                                    .contains("result=FAILURE", USERNAME)
+                                    .doesNotContain("WrongPassword");
+                        });
     }
 
     @Test
@@ -151,7 +161,8 @@ class AuthLifecycleIntegrationTest {
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.accountId").value(account.getId()))
                         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                        .andReturn().getResponse();
+                        .andReturn()
+                        .getResponse();
         jwt.validateToken(
                 json.readTree(response.getContentAsByteArray()).at("/data/accessToken").asText(),
                 TokenType.ACCESS_TOKEN);
@@ -179,15 +190,24 @@ class AuthLifecycleIntegrationTest {
     private Cookie loginCookie() throws Exception {
         return login(restaurant.getCode(), PASSWORD)
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getCookie("refreshToken");
+                .andReturn()
+                .getResponse()
+                .getCookie("refreshToken");
     }
 
     private ResultActions login(String code, String password) throws Exception {
         return mvc.perform(
                 authPost("/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsBytes(
-                                Map.of("restaurantCode", code, "username", USERNAME, "password", password))));
+                        .content(
+                                json.writeValueAsBytes(
+                                        Map.of(
+                                                "restaurantCode",
+                                                code,
+                                                "username",
+                                                USERNAME,
+                                                "password",
+                                                password))));
     }
 
     private MockHttpServletRequestBuilder authPost(String path) {

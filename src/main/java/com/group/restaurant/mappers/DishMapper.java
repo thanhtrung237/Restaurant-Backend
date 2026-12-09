@@ -20,6 +20,7 @@ public interface DishMapper {
     @Mapping(target = "category.id", source = "categoryId")
     Dish toEntity(DishAddRequest request);
 
+    @Mapping(target = "aiImage", ignore = true)
     @Mapping(target = "category", ignore = true)
     void updateEntity(@MappingTarget Dish dish, DishUpdateRequest request);
 

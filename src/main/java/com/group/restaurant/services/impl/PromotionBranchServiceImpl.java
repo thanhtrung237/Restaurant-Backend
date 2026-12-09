@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.promotionBranch.PromotionBranchAddRequest;
 import com.group.restaurant.dtos.response.promotionBranch.PromotionBranchResponse;
 import com.group.restaurant.exceptions.ConflictException;
@@ -12,6 +11,7 @@ import com.group.restaurant.models.PromotionBranch;
 import com.group.restaurant.repositories.BranchRepository;
 import com.group.restaurant.repositories.PromotionBranchRepository;
 import com.group.restaurant.repositories.PromotionRepository;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.services.PromotionBranchService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;

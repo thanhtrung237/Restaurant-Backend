@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.dishOptionGroup.DishOptionGroupAddRequest;
 import com.group.restaurant.dtos.response.dishOptionGroup.DishOptionGroupResponse;
 import com.group.restaurant.exceptions.ConflictException;
@@ -13,6 +12,7 @@ import com.group.restaurant.repositories.DishOptionGroupRepository;
 import com.group.restaurant.repositories.DishRepository;
 import com.group.restaurant.repositories.OptionGroupRepository;
 import com.group.restaurant.services.DishOptionGroupService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -71,7 +71,8 @@ public class DishOptionGroupServiceImpl implements DishOptionGroupService {
         dishOptionGroup.setOptionGroup(optionGroup);
 
         DishOptionGroup saved = dishOptionGroupRepository.save(dishOptionGroup);
-        orderNotificationService.notifyMenuUpdated(dishOptionGroup.getDish().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                dishOptionGroup.getDish().getRestaurant().getId());
         return dishOptionGroupMapper.toResponse(saved);
     }
 
@@ -110,7 +111,8 @@ public class DishOptionGroupServiceImpl implements DishOptionGroupService {
         // Soft delete
         dishOptionGroup.softDelete(null);
         dishOptionGroupRepository.save(dishOptionGroup);
-        orderNotificationService.notifyMenuUpdated(dishOptionGroup.getDish().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                dishOptionGroup.getDish().getRestaurant().getId());
     }
 
     private Dish lockDish(Long id) {

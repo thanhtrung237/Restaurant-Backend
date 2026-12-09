@@ -44,7 +44,8 @@ public class AuthController {
                 .cacheControl(CacheControl.noStore())
                 .header(
                         HttpHeaders.SET_COOKIE,
-                        refreshCookie(result.refreshToken(), Duration.ofDays(refreshExpirationDays)))
+                        refreshCookie(
+                                result.refreshToken(), Duration.ofDays(refreshExpirationDays)))
                 .body(new ResponseSuccess<>(OK, "Đăng nhập thành công", result.response()));
     }
 

@@ -84,7 +84,9 @@ class PromotionAndReportingIntegrationTest {
         createPromotion(promotionBody()).andExpect(status().isCreated());
         lookup(secondary, "SAVE10")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Mã khuyến mãi không áp dụng cho chi nhánh này"));
+                .andExpect(
+                        jsonPath("$.message")
+                                .value("Mã khuyến mãi không áp dụng cho chi nhánh này"));
     }
 
     @Test
@@ -129,8 +131,12 @@ class PromotionAndReportingIntegrationTest {
         var paid = invoice(primary, "PAID", InvoiceStatus.PAID, 120000);
         invoice(primary, "PENDING", InvoiceStatus.PENDING, 50000);
         invoice(secondary, "SECOND", InvoiceStatus.PAID, 90000);
-        entities.persist(Payment.builder().invoice(paid).method(PaymentMethod.CASH)
-                .amount(new BigDecimal("120000")).build());
+        entities.persist(
+                Payment.builder()
+                        .invoice(paid)
+                        .method(PaymentMethod.CASH)
+                        .amount(new BigDecimal("120000"))
+                        .build());
 
         mvc.perform(report("/revenue", primary))
                 .andExpect(status().isOk())
@@ -155,8 +161,7 @@ class PromotionAndReportingIntegrationTest {
         other.setName("Nhà hàng thứ hai");
         entities.persist(other);
         var foreign = createBranch(other, "OTHER");
-        mvc.perform(report("/revenue", foreign))
-                .andExpect(status().isForbidden());
+        mvc.perform(report("/revenue", foreign)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -164,13 +169,17 @@ class PromotionAndReportingIntegrationTest {
         var response =
                 mvc.perform(report("/export", primary).param("format", "xlsx"))
                         .andExpect(status().isOk())
-                        .andExpect(header().string(
-                                HttpHeaders.CONTENT_DISPOSITION,
-                                "attachment; filename=\"bao-cao-doanh-thu-2026-11-01.xlsx\""))
-                        .andReturn().getResponse();
+                        .andExpect(
+                                header().string(
+                                                HttpHeaders.CONTENT_DISPOSITION,
+                                                "attachment; filename=\"bao-cao-doanh-thu-2026-11-01.xlsx\""))
+                        .andReturn()
+                        .getResponse();
         assertThat(response.getContentType())
                 .startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+        try (var workbook =
+                WorkbookFactory.create(
+                        new ByteArrayInputStream(response.getContentAsByteArray()))) {
             assertThat(workbook.getNumberOfSheets()).isPositive();
             assertThat(workbook.getSheetAt(0).getPhysicalNumberOfRows()).isPositive();
         }
@@ -190,8 +199,15 @@ class PromotionAndReportingIntegrationTest {
         entities.persist(session);
         var order = Order.builder().tableSession(session).build();
         entities.persist(order);
-        var invoice = Invoice.builder().branch(branch).tableSession(session).order(order)
-                .invoiceNumber(number).status(status).grandTotal(BigDecimal.valueOf(total)).build();
+        var invoice =
+                Invoice.builder()
+                        .branch(branch)
+                        .tableSession(session)
+                        .order(order)
+                        .invoiceNumber(number)
+                        .status(status)
+                        .grandTotal(BigDecimal.valueOf(total))
+                        .build();
         entities.persist(invoice);
         entities.createNativeQuery("UPDATE invoice SET created_at = :at WHERE id = :id")
                 .setParameter("at", LocalDateTime.parse("2026-11-01T12:00:00"))
@@ -211,8 +227,12 @@ class PromotionAndReportingIntegrationTest {
                         .build();
         entities.persist(account);
         var role =
-                Role.builder().restaurant(owner).code("MANAGER").name("Quản trị")
-                        .scope(RoleScope.RESTAURANT).build();
+                Role.builder()
+                        .restaurant(owner)
+                        .code("MANAGER")
+                        .name("Quản trị")
+                        .scope(RoleScope.RESTAURANT)
+                        .build();
         entities.persist(role);
         var assignment = Assignment.builder().account(account).role(role).build();
         entities.persist(assignment);
@@ -223,28 +243,40 @@ class PromotionAndReportingIntegrationTest {
 
     private Map<String, Object> promotionBody() {
         LocalDate today = LocalDate.now();
-        return new HashMap<>(Map.of(
-                "restaurantId", restaurant.getId(),
-                "name", "Giảm giá kiểm thử",
-                "code", "SAVE10",
-                "startDate", today.minusDays(1).toString(),
-                "endDate", today.plusDays(1).toString(),
-                "applyLevel", "INVOICE",
-                "isActiveNow", true,
-                "allBranches", false,
-                "branchIds", List.of(primary.getId())));
+        return new HashMap<>(
+                Map.of(
+                        "restaurantId",
+                        restaurant.getId(),
+                        "name",
+                        "Giảm giá kiểm thử",
+                        "code",
+                        "SAVE10",
+                        "startDate",
+                        today.minusDays(1).toString(),
+                        "endDate",
+                        today.plusDays(1).toString(),
+                        "applyLevel",
+                        "INVOICE",
+                        "isActiveNow",
+                        true,
+                        "allBranches",
+                        false,
+                        "branchIds",
+                        List.of(primary.getId())));
     }
 
     private ResultActions createPromotion(Map<String, Object> body) throws Exception {
-        return mvc.perform(post("/api/v1/promotions")
-                .with(authentication(manager))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(body)));
+        return mvc.perform(
+                post("/api/v1/promotions")
+                        .with(authentication(manager))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(body)));
     }
 
     private ResultActions lookup(Branch branch, String code) throws Exception {
-        return mvc.perform(get("/api/v1/promotions/branch/{id}/code/{code}", branch.getId(), code)
-                .with(authentication(manager)));
+        return mvc.perform(
+                get("/api/v1/promotions/branch/{id}/code/{code}", branch.getId(), code)
+                        .with(authentication(manager)));
     }
 
     private MockHttpServletRequestBuilder report(String path, Branch branch) {

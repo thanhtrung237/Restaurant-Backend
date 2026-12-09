@@ -75,9 +75,11 @@ public interface InvoiceMapper {
 
     @AfterMapping
     default void mapInvoiceLocation(
-            Invoice invoice, @MappingTarget InvoiceListResponse.InvoiceListResponseBuilder response) {
+            Invoice invoice,
+            @MappingTarget InvoiceListResponse.InvoiceListResponseBuilder response) {
         TableSession session = invoice.getTableSession();
-        boolean takeaway = Boolean.TRUE.equals(SoftDeleteSafe.get(session, TableSession::isTakeaway));
+        boolean takeaway =
+                Boolean.TRUE.equals(SoftDeleteSafe.get(session, TableSession::isTakeaway));
         response.takeaway(takeaway);
         if (takeaway) return;
         DiningTable table = SoftDeleteSafe.get(session, TableSession::getTable);

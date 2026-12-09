@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.area.AreaAddRequest;
 import com.group.restaurant.dtos.request.area.AreaUpdateRequest;
 import com.group.restaurant.dtos.response.area.AreaResponse;
@@ -14,6 +13,7 @@ import com.group.restaurant.repositories.AreaRepository;
 import com.group.restaurant.repositories.BranchRepository;
 import com.group.restaurant.repositories.DiningTableRepository;
 import com.group.restaurant.services.AreaService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;
 import java.util.stream.Collectors;

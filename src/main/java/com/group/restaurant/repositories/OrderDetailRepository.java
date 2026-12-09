@@ -112,7 +112,7 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> 
 
     /**
      * AI Anomaly: Tìm các phiên bàn có từ 2 lần hủy món trở lên.
-     * Trả về: [sessionId, branchId, tableName, cancelCount, cancelAmount]
+     * Trả về: [sessionId, branchId, tableName, cancelCount, cancelAmount, invoiceId]
      */
     @Query(
             value =
@@ -121,7 +121,12 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> 
                ts.branch_id AS branchId,
                COALESCE(dt.name, CONCAT('Bàn ', ts.table_id)) AS tableName,
                COUNT(od.id) AS cancelCount,
-               COALESCE(SUM(od.price_at_order_time * od.quantity), 0) AS cancelAmount
+               COALESCE(SUM(od.price_at_order_time * od.quantity), 0) AS cancelAmount,
+               (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(i.id) END
+                FROM invoice i
+                WHERE i.table_session_id = ts.id
+                  AND i.branch_id = ts.branch_id
+                  AND i.is_deleted = false) AS invoiceId
         FROM order_detail od
         JOIN table_session ts ON ts.id = od.table_session_id
         LEFT JOIN dining_table dt ON dt.id = ts.table_id

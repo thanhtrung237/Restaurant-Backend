@@ -54,6 +54,9 @@ public class Dish extends BaseEntity {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
+    @Column(name = "ai_image", nullable = false)
+    private boolean aiImage;
+
     @Column(name = "sold_by_weight", nullable = false)
     private Boolean soldByWeight;
 

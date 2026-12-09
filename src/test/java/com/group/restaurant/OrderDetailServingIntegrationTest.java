@@ -41,45 +41,53 @@ class OrderDetailServingIntegrationTest {
         branch.setCode("EMPTY");
         branch.setName("Test");
         entities.persist(branch);
-        var table = DiningTable.builder()
-                .branch(branch)
-                .name("Bàn test")
-                .status(DiningTableStatus.OCCUPIED)
-                .build();
+        var table =
+                DiningTable.builder()
+                        .branch(branch)
+                        .name("Bàn test")
+                        .status(DiningTableStatus.OCCUPIED)
+                        .build();
         entities.persist(table);
-        var session = TableSession.builder()
-                .table(table)
-                .branch(branch)
-                .status(TableSessionStatus.WAITING_FOR_PAY)
-                .build();
+        var session =
+                TableSession.builder()
+                        .table(table)
+                        .branch(branch)
+                        .status(TableSessionStatus.WAITING_FOR_PAY)
+                        .build();
         entities.persist(session);
         var order = Order.builder().tableSession(session).build();
         entities.persist(order);
-        var invoice = Invoice.builder()
-                .branch(branch)
-                .order(order)
-                .tableSession(session)
-                .invoiceNumber("EMPTY-DRAFT")
-                .grandTotal(BigDecimal.ZERO)
-                .build();
+        var invoice =
+                Invoice.builder()
+                        .branch(branch)
+                        .order(order)
+                        .tableSession(session)
+                        .invoiceNumber("EMPTY-DRAFT")
+                        .grandTotal(BigDecimal.ZERO)
+                        .build();
         entities.persist(invoice);
-        var payment = Payment.builder()
-                .invoice(invoice)
-                .method(PaymentMethod.CASH)
-                .amount(BigDecimal.ONE)
-                .build();
+        var payment =
+                Payment.builder()
+                        .invoice(invoice)
+                        .method(PaymentMethod.CASH)
+                        .amount(BigDecimal.ONE)
+                        .build();
         entities.persist(payment);
 
-        var account = Account.builder().id(903L).username("cancel-test").restaurant(restaurant).build();
+        var account =
+                Account.builder().id(903L).username("cancel-test").restaurant(restaurant).build();
         var role = Role.builder().code("BRANCH_MANAGER").scope(RoleScope.BRANCH).build();
         account.setAssignments(
                 List.of(Assignment.builder().account(account).branch(branch).role(role).build()));
         var principal = new AccountUserDetails(account);
-        var staff = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
-        var request = post("/api/v1/table-sessions/{id}/cancel", session.getId())
-                .with(authentication(staff))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reason\":\"All lines voided\"}");
+        var staff =
+                new UsernamePasswordAuthenticationToken(
+                        principal, null, principal.getAuthorities());
+        var request =
+                post("/api/v1/table-sessions/{id}/cancel", session.getId())
+                        .with(authentication(staff))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"All lines voided\"}");
 
         mvc.perform(request).andExpect(status().isConflict());
         assertThat(session.getStatus()).isEqualTo(TableSessionStatus.WAITING_FOR_PAY);

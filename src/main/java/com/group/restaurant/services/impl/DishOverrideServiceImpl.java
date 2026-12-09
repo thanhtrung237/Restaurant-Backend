@@ -1,6 +1,5 @@
 package com.group.restaurant.services.impl;
 
-import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.dtos.request.dishOverride.DishOverrideAddRequest;
 import com.group.restaurant.dtos.request.dishOverride.DishOverrideUpdateRequest;
 import com.group.restaurant.dtos.response.dishOverride.DishOverrideResponse;
@@ -14,6 +13,7 @@ import com.group.restaurant.repositories.BranchRepository;
 import com.group.restaurant.repositories.DishOverrideRepository;
 import com.group.restaurant.repositories.DishRepository;
 import com.group.restaurant.services.DishOverrideService;
+import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.utils.TenantGuard;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -74,7 +74,8 @@ public class DishOverrideServiceImpl implements DishOverrideService {
         }
 
         DishOverride saved = dishOverrideRepository.save(dishOverride);
-        orderNotificationService.notifyMenuUpdated(dishOverride.getBranch().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                dishOverride.getBranch().getRestaurant().getId());
         return dishOverrideMapper.toResponse(saved);
     }
 
@@ -86,7 +87,8 @@ public class DishOverrideServiceImpl implements DishOverrideService {
             dishOverride.setOverridePrice(null);
         }
         DishOverride updated = dishOverrideRepository.save(dishOverride);
-        orderNotificationService.notifyMenuUpdated(dishOverride.getBranch().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                dishOverride.getBranch().getRestaurant().getId());
         return dishOverrideMapper.toResponse(updated);
     }
 
@@ -119,7 +121,8 @@ public class DishOverrideServiceImpl implements DishOverrideService {
         DishOverride dishOverride = findWritableOverride(id);
         dishOverride.softDelete(null);
         dishOverrideRepository.save(dishOverride);
-        orderNotificationService.notifyMenuUpdated(dishOverride.getBranch().getRestaurant().getId());
+        orderNotificationService.notifyMenuUpdated(
+                dishOverride.getBranch().getRestaurant().getId());
     }
 
     private DishOverride findWritableOverride(Long id) {

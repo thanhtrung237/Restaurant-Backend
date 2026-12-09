@@ -1,9 +1,8 @@
 package com.group.restaurant.dtos.response.account;
 
-import java.time.LocalDate;
-
 import com.group.restaurant.dtos.response.assignment.AssignmentResponse;
 import com.group.restaurant.enums.AccountStatus;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Builder;

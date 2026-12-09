@@ -36,6 +36,8 @@ public class DishAddRequest {
     @Size(max = 500, message = "Image URL không được vượt quá 500 ký tự")
     private String imageUrl;
 
+    private Boolean aiImage;
+
     private Boolean soldByWeight;
 
     private String description;

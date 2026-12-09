@@ -48,6 +48,7 @@ out/
 ### Documentation (không push lên Git) ###
 *.md
 !README.md
+!docs/anomaly-investigation.md
 
 ### Scripts ###
 *.ps1
@@ -66,3 +67,6 @@ deploy/ec2/*.pem
 !docs/sql/2026-11-26-table-open-notifications.sql
 !docs/sql/2026-11-27-staff-contact.sql
 !docs/sql/2026-12-03-takeaway-sessions.sql
+!docs/sql/demo-anomaly-investigation.sql
+!deploy/sql/anomaly-investigation.sql
+!docs/sql/2026-12-08-dish-ai-image.sql

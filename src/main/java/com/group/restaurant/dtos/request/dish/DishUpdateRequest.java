@@ -26,6 +26,8 @@ public class DishUpdateRequest {
     @Size(max = 500, message = "Image URL không được vượt quá 500 ký tự")
     private String imageUrl;
 
+    private Boolean aiImage;
+
     private Boolean soldByWeight;
 
     private DishStatus status;
