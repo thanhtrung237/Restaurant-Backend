@@ -14,4 +14,8 @@ public class ResponseError {
     private String error;
     private String message;
     private String path;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String conversationId;
 }

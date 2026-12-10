@@ -23,14 +23,21 @@ import org.springframework.web.server.ResponseStatusException;
 class DishImageGenerationServiceTest {
     @Test
     void distinguishesOpenAiCreditsKeyLimitAndRequestRate() {
-        assertThat(DishImageGenerationService.openAiError(
-                429, "{\"error\":{\"code\":\"credit_balance_exhausted\"}}").getReason())
+        assertThat(
+                        DishImageGenerationService.openAiError(
+                                        429, "{\"error\":{\"code\":\"credit_balance_exhausted\"}}")
+                                .getReason())
                 .contains("Số dư API OpenAI đã hết");
-        assertThat(DishImageGenerationService.openAiError(
-                429, "{\"error\":{\"code\":\"api_key_spend_limit_exceeded\"}}").getReason())
+        assertThat(
+                        DishImageGenerationService.openAiError(
+                                        429,
+                                        "{\"error\":{\"code\":\"api_key_spend_limit_exceeded\"}}")
+                                .getReason())
                 .contains("Key OpenAI đã chạm giới hạn");
-        assertThat(DishImageGenerationService.openAiError(
-                429, "{\"error\":{\"code\":\"rate_limit_exceeded\"}}").getReason())
+        assertThat(
+                        DishImageGenerationService.openAiError(
+                                        429, "{\"error\":{\"code\":\"rate_limit_exceeded\"}}")
+                                .getReason())
                 .contains("giới hạn tốc độ");
     }
 
@@ -46,15 +53,25 @@ class DishImageGenerationServiceTest {
         when(client.build()).thenReturn(mockBuilder.build());
         var service =
                 new DishImageGenerationService(
-                        mock(TenantGuard.class), mock(BranchRepository.class), mock(DishRepository.class),
-                        jdbc, "gemini-test-key", "test-image", 10, "openai-test-key",
-                        "gpt-image-2.5-flare", client);
+                        mock(TenantGuard.class),
+                        mock(BranchRepository.class),
+                        mock(DishRepository.class),
+                        jdbc,
+                        "gemini-test-key",
+                        "test-image",
+                        10,
+                        "openai-test-key",
+                        "gpt-image-2.5-flare",
+                        client);
         server.expect(requestTo("https://api.openai.com/v1/images/generations"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer openai-test-key"))
                 .andExpect(jsonPath("$.model").value("gpt-image-2.5-flare"))
                 .andExpect(jsonPath("$.output_format").value("jpeg"))
-                .andRespond(withSuccess("{\"data\":[{\"b64_json\":\"YWJj\"}]}", MediaType.APPLICATION_JSON));
+                .andRespond(
+                        withSuccess(
+                                "{\"data\":[{\"b64_json\":\"YWJj\"}]}",
+                                MediaType.APPLICATION_JSON));
 
         assertThat(service.generate(1, null, null, "Phở bò", "", ""))
                 .isEqualTo(new DishImageGenerationService.Preview("image/jpeg", "YWJj"));
@@ -65,7 +82,9 @@ class DishImageGenerationServiceTest {
     void distinguishesZeroProviderQuotaFromOtherRateLimits() {
         var unavailable =
                 DishImageGenerationService.providerError(
-                        429, "test-image", """
+                        429,
+                        "test-image",
+                        """
                         {"error":{"message":"Quota exceeded, limit: 0, project: private-id"}}
                         """);
         assertThat(unavailable.getStatusCode().value()).isEqualTo(429);
@@ -115,7 +134,16 @@ class DishImageGenerationServiceTest {
                 .assertRestaurant(2L);
         var service =
                 new DishImageGenerationService(
-                        tenant, branches, dishes, jdbc, "", "test-image", 10, "", "", RestClient.builder());
+                        tenant,
+                        branches,
+                        dishes,
+                        jdbc,
+                        "",
+                        "test-image",
+                        10,
+                        "",
+                        "",
+                        RestClient.builder());
 
         assertThatThrownBy(() -> service.generate(2, null, null, "Cơm sườn", "", ""))
                 .isInstanceOf(AccessDeniedException.class);

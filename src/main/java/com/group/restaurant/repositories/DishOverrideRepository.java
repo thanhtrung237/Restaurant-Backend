@@ -23,4 +23,11 @@ public interface DishOverrideRepository extends JpaRepository<DishOverride, Long
             nativeQuery = true)
     Optional<DishOverride> findIncludingDeleted(
             @Param("branchId") Long branchId, @Param("dishId") Long dishId);
+
+    @Query(
+            value =
+                    "SELECT * FROM dish_override WHERE branch_id = :branchId AND dish_id = :dishId FOR UPDATE",
+            nativeQuery = true)
+    Optional<DishOverride> findIncludingDeletedForUpdate(
+            @Param("branchId") Long branchId, @Param("dishId") Long dishId);
 }

@@ -14,6 +14,8 @@ public interface PromotionService {
 
     PromotionResponse updatePromotion(Long id, PromotionUpdateRequest request);
 
+    boolean updateUsageLimit(Long restaurantId, Long id, int version, int oldLimit, int newLimit);
+
     PromotionResponse getPromotionById(Long id);
 
     PageResponse<PromotionResponse> getPromotionsByRestaurant(

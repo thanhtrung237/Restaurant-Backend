@@ -164,9 +164,7 @@ public class DishImageGenerationService {
             if (useOpenAi) throw openAiError(status, ex.getResponseBodyAsString());
             throw providerError(status, model, ex.getResponseBodyAsString());
         } catch (RestClientException ex) {
-            throw error(
-                    HttpStatus.BAD_GATEWAY,
-                    "Dịch vụ tạo ảnh chưa phản hồi. Vui lòng thử lại.");
+            throw error(HttpStatus.BAD_GATEWAY, "Dịch vụ tạo ảnh chưa phản hồi. Vui lòng thử lại.");
         }
     }
 
@@ -176,12 +174,13 @@ public class DishImageGenerationService {
                         .uri("https://api.openai.com/v1/images/generations")
                         .headers(headers -> headers.setBearerAuth(key))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .body(Map.of(
-                                "model", model,
-                                "prompt", prompt,
-                                "size", "1024x1024",
-                                "quality", "medium",
-                                "output_format", "jpeg"))
+                        .body(
+                                Map.of(
+                                        "model", model,
+                                        "prompt", prompt,
+                                        "size", "1024x1024",
+                                        "quality", "medium",
+                                        "output_format", "jpeg"))
                         .retrieve()
                         .body(JsonNode.class);
         String data = response == null ? "" : response.at("/data/0/b64_json").asText();
@@ -194,27 +193,31 @@ public class DishImageGenerationService {
         return switch (status) {
             case 429 -> {
                 var details = readProviderError(body);
-                String message = switch (details.path("code").asText()) {
-                    case "credit_balance_exhausted" ->
-                            "Số dư API OpenAI đã hết. Kiểm tra Billing của tổ chức chứa key.";
-                    case "api_key_spend_limit_exceeded" ->
-                            "Key OpenAI đã chạm giới hạn chi tiêu. Kiểm tra giới hạn của key trong API Keys.";
-                    case "project_spend_limit_exceeded" ->
-                            "Dự án OpenAI đã chạm giới hạn chi tiêu. Kiểm tra cài đặt dự án.";
-                    case "organization_spend_limit_exceeded", "organization_usage_limit_exceeded",
-                            "insufficient_quota" ->
-                            "Tổ chức OpenAI chưa có hạn mức API khả dụng. Kiểm tra Usage và Billing.";
-                    case "rate_limit_exceeded", "slow_down" ->
-                            "OpenAI đang giới hạn tốc độ tạo ảnh. Chờ một lúc rồi thử lại.";
-                    default -> "insufficient_quota".equals(details.path("type").asText())
-                            ? "OpenAI báo thiếu hạn mức API. Kiểm tra Usage và Billing."
-                            : "OpenAI trả lỗi 429. Kiểm tra hạn mức của model tạo ảnh, số dư API và giới hạn của key.";
-                };
+                String message =
+                        switch (details.path("code").asText()) {
+                            case "credit_balance_exhausted" ->
+                                    "Số dư API OpenAI đã hết. Kiểm tra Billing của tổ chức chứa key.";
+                            case "api_key_spend_limit_exceeded" ->
+                                    "Key OpenAI đã chạm giới hạn chi tiêu. Kiểm tra giới hạn của key trong API Keys.";
+                            case "project_spend_limit_exceeded" ->
+                                    "Dự án OpenAI đã chạm giới hạn chi tiêu. Kiểm tra cài đặt dự án.";
+                            case "organization_spend_limit_exceeded",
+                                    "organization_usage_limit_exceeded",
+                                    "insufficient_quota" ->
+                                    "Tổ chức OpenAI chưa có hạn mức API khả dụng. Kiểm tra Usage và Billing.";
+                            case "rate_limit_exceeded", "slow_down" ->
+                                    "OpenAI đang giới hạn tốc độ tạo ảnh. Chờ một lúc rồi thử lại.";
+                            default ->
+                                    "insufficient_quota".equals(details.path("type").asText())
+                                            ? "OpenAI báo thiếu hạn mức API. Kiểm tra Usage và Billing."
+                                            : "OpenAI trả lỗi 429. Kiểm tra hạn mức của model tạo ảnh, số dư API và giới hạn của key.";
+                        };
                 yield error(HttpStatus.TOO_MANY_REQUESTS, message);
             }
-            case 401, 403, 404 -> error(
-                    HttpStatus.BAD_GATEWAY,
-                    "OpenAI từ chối yêu cầu. Kiểm tra API key và quyền dùng model tạo ảnh của dự án.");
+            case 401, 403, 404 ->
+                    error(
+                            HttpStatus.BAD_GATEWAY,
+                            "OpenAI từ chối yêu cầu. Kiểm tra API key và quyền dùng model tạo ảnh của dự án.");
             default -> error(HttpStatus.BAD_GATEWAY, "OpenAI chưa tạo được ảnh. Vui lòng thử lại.");
         };
     }
@@ -245,7 +248,9 @@ public class DishImageGenerationService {
                             "Google không tìm thấy model tạo ảnh %s. Kiểm tra GEMINI_IMAGE_MODEL."
                                     .formatted(model));
             default ->
-                    error(HttpStatus.BAD_GATEWAY, "Gemini chưa tạo được ảnh. Vui lòng thử lại sau.");
+                    error(
+                            HttpStatus.BAD_GATEWAY,
+                            "Gemini chưa tạo được ảnh. Vui lòng thử lại sau.");
         };
     }
 

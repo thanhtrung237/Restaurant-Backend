@@ -160,6 +160,27 @@ public class PromotionServiceImpl implements PromotionService {
     }
 
     @Override
+    public boolean updateUsageLimit(
+            Long restaurantId, Long id, int version, int oldLimit, int newLimit) {
+        tenantGuard.assertRestaurant(restaurantId);
+        if (newLimit < 0
+                || promotionRepository.replaceUsageLimit(
+                                id, restaurantId, version, oldLimit, newLimit)
+                        != 1) return false;
+        auditLogService.recordInTransaction(
+                AuditEvent.builder()
+                        .entityType("Promotion")
+                        .entityId(id)
+                        .restaurantId(restaurantId)
+                        .actionType(AuditAction.UPDATE)
+                        .valueBefore("usageLimit=" + oldLimit)
+                        .valueAfter("usageLimit=" + newLimit + " (thực hiện qua Trợ lý AI)")
+                        .build());
+        orderNotificationService.notifyMenuUpdated(restaurantId);
+        return true;
+    }
+
+    @Override
     public PromotionResponse updatePromotion(Long id, PromotionUpdateRequest request) {
         Promotion promotion = findById(id);
 

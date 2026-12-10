@@ -49,6 +49,32 @@ class GeminiLlmClient implements LlmClient {
             boolean finish,
             Duration remaining)
             throws Exception {
+        return generate(instruction, history, tools, finish, remaining, model, true);
+    }
+
+    @Override
+    public JsonNode assistantTurn(
+            String instruction,
+            List<JsonNode> history,
+            List<Map<String, Object>> tools,
+            boolean finish,
+            Duration remaining,
+            String model)
+            throws Exception {
+        return generate(instruction, history, tools, finish, remaining, model, false);
+    }
+
+    private JsonNode generate(
+            String instruction,
+            List<JsonNode> history,
+            List<Map<String, Object>> tools,
+            boolean finish,
+            Duration remaining,
+            String model,
+            boolean investigation)
+            throws Exception {
+        if (key.isBlank() || !model.matches("[a-zA-Z0-9._-]+"))
+            throw new IllegalStateException("Gemini unavailable");
         var payload = new LinkedHashMap<String, Object>();
         payload.put("systemInstruction", Map.of("parts", List.of(Map.of("text", instruction))));
         payload.put("contents", history);
@@ -63,7 +89,9 @@ class GeminiLlmClient implements LlmClient {
         config.put("maxOutputTokens", 2300);
         if (model.startsWith("gemini-2.5-flash"))
             config.put("thinkingConfig", Map.of("thinkingBudget", 0));
-        if (finish) {
+        else if (!investigation && model.equals("gemini-3.1-flash-lite"))
+            config.put("thinkingConfig", Map.of("thinkingLevel", "LOW"));
+        if (finish && investigation) {
             config.put("responseMimeType", "application/json");
             config.put("responseSchema", InvestigationAgent.resultSchema());
         }

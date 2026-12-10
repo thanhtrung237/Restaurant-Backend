@@ -46,6 +46,19 @@ cleanup() {
     local status=$?
     trap - EXIT INT TERM
     if [[ $switched == true && -f "$candidate" ]]; then
+        local failure_log
+        if failure_log=$(mktemp .runtime/backend-release-failure.XXXXXX.log); then
+            {
+                echo "Candidate: $image"
+                local failed_container
+                failed_container=$("${candidate_compose[@]}" ps -aq backend) || true
+                if [[ -n "$failed_container" ]]; then
+                    docker inspect --format '{{json .State}}' "$failed_container" || true
+                fi
+                "${candidate_compose[@]}" logs --no-color --tail=200 backend || true
+            } >"$failure_log" 2>&1
+            echo "Candidate diagnostics saved on EC2: $failure_log" >&2
+        fi
         echo "Release failed. Restoring $previous_image." >&2
         if ! BACKEND_IMAGE="$previous_image" "${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 180 backend; then
             echo 'Automatic rollback failed. Inspect backend on EC2.' >&2

@@ -12,9 +12,13 @@ import com.group.restaurant.models.DishOverride;
 import com.group.restaurant.repositories.BranchRepository;
 import com.group.restaurant.repositories.DishOverrideRepository;
 import com.group.restaurant.repositories.DishRepository;
+import com.group.restaurant.services.AuditLogService;
 import com.group.restaurant.services.DishOverrideService;
 import com.group.restaurant.services.OrderNotificationService;
+import com.group.restaurant.services.audit.AuditAction;
+import com.group.restaurant.services.audit.AuditEvent;
 import com.group.restaurant.utils.TenantGuard;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +37,69 @@ public class DishOverrideServiceImpl implements DishOverrideService {
     private final DishRepository dishRepository;
     private final DishOverrideMapper dishOverrideMapper;
     private final TenantGuard tenantGuard;
+    private final AuditLogService auditLogService;
+
+    @Override
+    public boolean changeBranchPrice(
+            Long restaurantId,
+            Long branchId,
+            Long dishId,
+            BigDecimal expectedPrice,
+            BigDecimal newPrice) {
+        tenantGuard.assertBranchAssigned(branchId, TenantGuard.ROLE_BRANCH_MANAGER);
+        var branch = branchRepository.findById(branchId).orElse(null);
+        var dish = dishRepository.findByIdForUpdate(dishId).orElse(null);
+        if (branch == null
+                || dish == null
+                || !restaurantId.equals(branch.getRestaurant().getId())
+                || !restaurantId.equals(dish.getRestaurant().getId())
+                || (dish.getBranch() != null && !branchId.equals(dish.getBranch().getId())))
+            return false;
+        if (newPrice.signum() < 0
+                || newPrice.stripTrailingZeros().scale() > 0
+                || newPrice.compareTo(new BigDecimal("99999999")) > 0
+                || newPrice.compareTo(expectedPrice) == 0) return false;
+
+        boolean branchOnly = dish.getBranch() != null;
+        var override =
+                branchOnly
+                        ? null
+                        : dishOverrideRepository
+                                .findIncludingDeletedForUpdate(branchId, dishId)
+                                .orElse(null);
+        boolean activeOverride = override != null && !Boolean.TRUE.equals(override.getIsDeleted());
+        var current =
+                activeOverride && override.getOverridePrice() != null
+                        ? override.getOverridePrice()
+                        : dish.getBasePrice();
+        if (current.compareTo(expectedPrice) != 0) return false;
+        if (branchOnly) {
+            dish.setBasePrice(newPrice);
+        } else {
+            if (override == null)
+                override = DishOverride.builder().branch(branch).dish(dish).build();
+            if (!activeOverride) {
+                override.setIsHidden(false);
+                override.setIsDeleted(false);
+                override.setDeletedAt(null);
+                override.setDeletedBy(null);
+            }
+            override.setOverridePrice(newPrice);
+            dishOverrideRepository.save(override);
+        }
+        auditLogService.recordInTransaction(
+                AuditEvent.builder()
+                        .entityType("Dish")
+                        .entityId(dishId)
+                        .restaurantId(restaurantId)
+                        .branchId(branchId)
+                        .actionType(AuditAction.UPDATE)
+                        .valueBefore("Giá bán=" + current)
+                        .valueAfter("Giá bán=" + newPrice + " (thực hiện qua Trợ lý AI)")
+                        .build());
+        orderNotificationService.notifyMenuUpdated(restaurantId);
+        return true;
+    }
 
     @Override
     public DishOverrideResponse createDishOverride(DishOverrideAddRequest request) {

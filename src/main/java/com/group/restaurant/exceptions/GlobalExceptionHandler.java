@@ -40,6 +40,14 @@ public class GlobalExceptionHandler {
                         .status(ex.getStatusCode().value())
                         .error(ex.getStatusCode().toString())
                         .message(ex.getReason())
+                        .conversationId(
+                                ex.getBody().getProperties() != null
+                                                && ex.getBody()
+                                                                .getProperties()
+                                                                .get("conversationId")
+                                                        instanceof String id
+                                        ? id
+                                        : null)
                         .path(request.getDescription(false).replace("uri=", ""))
                         .build();
         return org.springframework.http.ResponseEntity.status(ex.getStatusCode())

@@ -49,6 +49,7 @@ out/
 *.md
 !README.md
 !docs/anomaly-investigation.md
+!docs/ai-assistant.md
 
 ### Scripts ###
 *.ps1
@@ -70,3 +71,5 @@ deploy/ec2/*.pem
 !docs/sql/demo-anomaly-investigation.sql
 !deploy/sql/anomaly-investigation.sql
 !docs/sql/2026-12-08-dish-ai-image.sql
+!docs/sql/2026-12-09-ai-pending-action.sql
+!docs/sql/2026-12-09-ai-assistant-history.sql

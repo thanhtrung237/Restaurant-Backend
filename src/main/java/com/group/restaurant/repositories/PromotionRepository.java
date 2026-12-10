@@ -12,6 +12,18 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface PromotionRepository extends JpaRepository<Promotion, Long> {
+    Optional<Promotion> findByIdAndRestaurantId(Long id, Long restaurantId);
+
+    List<Promotion> findByRestaurantIdAndCodeIgnoreCase(Long restaurantId, String code);
+
+    @Modifying
+    @Query(
+            """
+        update Promotion p set p.usageLimit = :newLimit, p.version = p.version + 1
+        where p.id = :id and p.restaurant.id = :restaurantId and p.version = :version
+            and p.usageLimit = :oldLimit and p.usageCount <= :newLimit
+        """)
+    int replaceUsageLimit(Long id, Long restaurantId, int version, int oldLimit, int newLimit);
 
     List<Promotion> findByRestaurantId(Long restaurantId);
 
