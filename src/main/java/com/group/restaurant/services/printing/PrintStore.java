@@ -53,7 +53,12 @@ public class PrintStore {
             int widthMm,
             int copies,
             boolean cutPaper,
-            String content) {}
+            String content,
+            PrintLayout layout) {}
+
+    private record StoredPrint(String content, PrintLayout layout) {}
+
+    private static final String LAYOUT_PREFIX = "TTPOS-LAYOUT-1\n";
 
     public record History(
             String id,
@@ -289,6 +294,19 @@ public class PrintStore {
             Ticket kind,
             String event,
             String content) {
+        return queue(branch, printerId, c, kind, event, content, null);
+    }
+
+    @Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public String queue(
+            long branch,
+            String printerId,
+            PrintConfiguration c,
+            Ticket kind,
+            String event,
+            String content,
+            PrintLayout layout) {
         String id = uuid();
         jdbc.sql(
                         """
@@ -311,7 +329,7 @@ public class PrintStore {
                                 c.widthMm(),
                                 c.copies(),
                                 c.cutPaper(),
-                                sanitize(content),
+                                encodePrint(content, layout),
                                 event))
                 .update();
         return jdbc.sql("select id from pos_print_job where branch_id=? and event_key=?")
@@ -348,7 +366,21 @@ public class PrintStore {
                 order by created_at,id limit 1 for update
                 """)
                         .params(agent.id(), agent.branchId())
-                        .query(Work.class)
+                        .query(
+                                (rs, row) -> {
+                                    var print = decodePrint(rs.getString("content"));
+                                    return new Work(
+                                            rs.getString("id"),
+                                            rs.getString("kind"),
+                                            rs.getString("transport"),
+                                            rs.getString("target"),
+                                            rs.getInt("port"),
+                                            rs.getInt("width_mm"),
+                                            rs.getInt("copies"),
+                                            rs.getBoolean("cut_paper"),
+                                            print.content(),
+                                            print.layout());
+                                })
                         .optional()
                         .orElse(null);
         if (work != null)
@@ -430,13 +462,34 @@ public class PrintStore {
                         .orElseThrow(() -> bad("Lệnh đã xóa hoặc đang xử lý."));
         var printer = requirePrinter(branch, Objects.toString(job.get("printer_id"), ""));
         if (!printer.config().enabled()) throw bad("Máy in đang tắt.");
+        var print = decodePrint(job.get("content").toString());
         return queue(
                 branch,
                 printer.id(),
                 printer.config(),
                 Ticket.valueOf(job.get("kind").toString()),
                 "retry:" + uuid(),
-                job.get("content").toString());
+                print.content(),
+                print.layout());
+    }
+
+    private String encodePrint(String content, PrintLayout layout) {
+        if (layout == null) return sanitize(content);
+        try {
+            return LAYOUT_PREFIX
+                    + json.writeValueAsString(new StoredPrint(sanitize(content), layout));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new IllegalStateException("Cannot encode print layout", invalid);
+        }
+    }
+
+    private StoredPrint decodePrint(String value) {
+        if (!value.startsWith(LAYOUT_PREFIX)) return new StoredPrint(value, null);
+        try {
+            return json.readValue(value.substring(LAYOUT_PREFIX.length()), StoredPrint.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new IllegalStateException("Cannot decode print layout", invalid);
+        }
     }
 
     private void expire(long branch) {

@@ -1,6 +1,9 @@
 package com.group.restaurant.controllers;
 
+import com.group.restaurant.dtos.response.invoice.QrCodeResponse;
+import com.group.restaurant.exceptions.ConflictException;
 import com.group.restaurant.repositories.InvoiceRepository;
+import com.group.restaurant.services.InvoiceService;
 import com.group.restaurant.services.printing.PrintConfiguration;
 import com.group.restaurant.services.printing.PrintEvents;
 import com.group.restaurant.services.printing.PrintStore;
@@ -21,6 +24,7 @@ public class PrintManagementController {
     private final TenantGuard tenant;
     private final PrintEvents events;
     private final InvoiceRepository invoices;
+    private final InvoiceService invoiceService;
 
     record Registration(@NotBlank @Size(max = 120) String name) {}
 
@@ -72,7 +76,19 @@ public class PrintManagementController {
                                         new org.springframework.web.server.ResponseStatusException(
                                                 org.springframework.http.HttpStatus.NOT_FOUND,
                                                 "Không tìm thấy hóa đơn ở chi nhánh này."));
-        return new JobId(events.manualReceipt(invoice, prebill));
+        QrCodeResponse qr = null;
+        if (prebill && invoice.getStatus() == com.group.restaurant.enums.InvoiceStatus.PENDING) {
+            try {
+                qr = invoiceService.generateQrCode(invoiceId);
+            } catch (ConflictException unavailable) {
+                // The prebill can still be printed for cash when a payment QR is unavailable.
+            }
+        }
+        String seller =
+                invoice.getStatus() == com.group.restaurant.enums.InvoiceStatus.ISSUED
+                        ? invoiceService.getInvoiceById(invoiceId).getEInvoiceIssuedByName()
+                        : null;
+        return new JobId(events.manualReceipt(invoice, prebill, qr, seller));
     }
 
     @PostMapping("/devices")

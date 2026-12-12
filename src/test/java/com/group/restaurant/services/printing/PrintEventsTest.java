@@ -6,6 +6,8 @@ import static org.mockito.Mockito.*;
 import com.group.restaurant.models.*;
 import com.group.restaurant.repositories.OrderDetailOptionRepository;
 import com.group.restaurant.repositories.OrderDetailRepository;
+import com.group.restaurant.repositories.PaymentRepository;
+import com.group.restaurant.services.billing.BillCalculator;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +18,13 @@ class PrintEventsTest {
     private final PrintStore store = mock(PrintStore.class);
     private final OrderDetailRepository details = mock(OrderDetailRepository.class);
     private final OrderDetailOptionRepository options = mock(OrderDetailOptionRepository.class);
-    private final PrintEvents events = new PrintEvents(store, details, options);
+    private final PrintEvents events =
+            new PrintEvents(
+                    store,
+                    details,
+                    options,
+                    new BillCalculator(null, null, null),
+                    mock(PaymentRepository.class));
 
     @Test
     void routesOnlyConfiguredPaymentKindsToReceiptPrinter() {
@@ -64,7 +72,18 @@ class PrintEventsTest {
                         eq(config),
                         eq(PrintStore.Ticket.BANK),
                         eq("paid:10"),
-                        contains("20.000"));
+                        contains("20.000"),
+                        argThat(
+                                layout ->
+                                        layout.rows().stream()
+                                                .anyMatch(
+                                                        row ->
+                                                                row.cells()
+                                                                        .equals(
+                                                                                List.of(
+                                                                                        "Đơn giá",
+                                                                                        "SL",
+                                                                                        "Thành tiền")))));
         verify(store, never())
                 .queue(
                         anyLong(),
@@ -72,6 +91,7 @@ class PrintEventsTest {
                         any(),
                         eq(PrintStore.Ticket.CASH),
                         anyString(),
-                        anyString());
+                        anyString(),
+                        any());
     }
 }

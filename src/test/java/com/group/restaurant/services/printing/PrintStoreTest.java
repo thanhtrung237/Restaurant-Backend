@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +75,36 @@ class PrintStoreTest {
         assertTrue(store.history(2).isEmpty());
         transaction.executeWithoutResult(s -> store.revoke(1, UUID.fromString(device.deviceId())));
         assertThrows(ResponseStatusException.class, () -> store.authenticate(device.token()));
+    }
+
+    @Test
+    void preservesLayoutAndPlainTextWhenClaimingAndReprinting() {
+        var device = store.register(1, "Counter");
+        var agent = store.authenticate(device.token());
+        var config = config(device, "WINDOWS", "Queue");
+        var printer = transaction.execute(s -> store.save(1, null, config));
+        var layout =
+                new PrintLayout(
+                        List.of(new PrintLayout.Row("prices", List.of("60.000đ", "2", "120.000đ"))),
+                        null,
+                        1);
+        var id =
+                store.queue(
+                        1,
+                        printer,
+                        config,
+                        PrintStore.Ticket.RECEIPT,
+                        "manual:1",
+                        "Hóa đơn",
+                        layout);
+        var first = transaction.execute(s -> store.claim(agent));
+        assertEquals("Hóa đơn", first.content());
+        assertEquals(layout, first.layout());
+        store.finish(agent, UUID.fromString(id), "SUBMITTED", null);
+        var retry = transaction.execute(s -> store.reprint(1, UUID.fromString(id)));
+        var second = transaction.execute(s -> store.claim(agent));
+        assertEquals(retry, second.id());
+        assertEquals(layout, second.layout());
     }
 
     @Test
