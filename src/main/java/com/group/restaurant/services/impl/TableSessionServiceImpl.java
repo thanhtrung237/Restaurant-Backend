@@ -28,6 +28,7 @@ import com.group.restaurant.services.OrderNotificationService;
 import com.group.restaurant.services.TableSessionService;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
+import com.group.restaurant.services.printing.PrintEvents;
 import com.group.restaurant.utils.TenantGuard;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -44,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TableSessionServiceImpl implements TableSessionService {
 
     private final TableSessionRepository tableSessionRepository;
+    private final PrintEvents printEvents;
     private final DiningTableRepository diningTableRepository;
     private final OrderRepository orderRepository;
     private final TableSessionMapper tableSessionMapper;
@@ -640,6 +642,7 @@ public class TableSessionServiceImpl implements TableSessionService {
         session.setTable(targetTable);
         TableSession saved = tableSessionRepository.save(session);
         orderNotificationService.notifySessionUpdated(saved);
+        printEvents.transfer(saved.getId(), sourceTable.getName(), targetTable.getName());
 
         auditLogService.record(
                 AuditEvent.builder()

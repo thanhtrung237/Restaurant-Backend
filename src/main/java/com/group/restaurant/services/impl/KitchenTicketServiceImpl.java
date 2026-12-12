@@ -4,6 +4,8 @@ import com.group.restaurant.models.OrderDetail;
 import com.group.restaurant.models.OrderDetailOption;
 import com.group.restaurant.repositories.OrderDetailOptionRepository;
 import com.group.restaurant.services.KitchenTicketService;
+import com.group.restaurant.services.printing.PrintEvents;
+import com.group.restaurant.services.printing.PrintStore;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 public class KitchenTicketServiceImpl implements KitchenTicketService {
 
     private final OrderDetailOptionRepository orderDetailOptionRepository;
+    private final PrintEvents printEvents;
 
     private static final DateTimeFormatter TIME_FMT =
             DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
@@ -31,6 +34,12 @@ public class KitchenTicketServiceImpl implements KitchenTicketService {
     @Override
     public void printKitchenTickets(Long orderId, List<OrderDetail> preparingDetails) {
         if (preparingDetails == null || preparingDetails.isEmpty()) return;
+        printEvents.kitchen(
+                preparingDetails,
+                PrintStore.Ticket.KITCHEN,
+                "PHIẾU BẾP",
+                orderId.toString(),
+                false);
 
         // Tách nhóm theo khu chế biến
         Map<String, List<OrderDetail>> byStation =
@@ -52,6 +61,12 @@ public class KitchenTicketServiceImpl implements KitchenTicketService {
 
     @Override
     public void printCancelTicket(OrderDetail cancelledDetail) {
+        printEvents.kitchen(
+                List.of(cancelledDetail),
+                PrintStore.Ticket.CANCEL,
+                "PHIẾU HỦY MÓN",
+                cancelledDetail.getId().toString(),
+                false);
         String station =
                 cancelledDetail.getDish().getKitchenStationType() != null
                         ? cancelledDetail.getDish().getKitchenStationType()

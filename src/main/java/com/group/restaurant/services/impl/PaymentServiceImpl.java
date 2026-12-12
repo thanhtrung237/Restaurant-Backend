@@ -18,6 +18,7 @@ import com.group.restaurant.services.PaymentService;
 import com.group.restaurant.services.SepayTransfer;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
+import com.group.restaurant.services.printing.PrintEvents;
 import com.group.restaurant.utils.TenantGuard;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -39,6 +40,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final TenantGuard tenantGuard;
     private final OrderNotificationService orderNotificationService;
     private final SepayTransfer sepay;
+    private final PrintEvents printEvents;
 
     @Override
     public PaymentResponse processPayment(PaymentAddRequest request) {
@@ -135,6 +137,9 @@ public class PaymentServiceImpl implements PaymentService {
             // Chuyển invoice → PAID
             invoice.setStatus(InvoiceStatus.PAID);
             invoiceRepository.save(invoice);
+            if (payment.getSepayTransactionId() != null
+                    || payment.getMethod() == PaymentMethod.CASH)
+                printEvents.paid(invoice, payment.getSepayTransactionId() != null);
 
             // KHÔNG tự động CLOSE session ở đây.
             // Session chỉ được đóng sau khi Thu ngân phát hành HĐĐT thành công

@@ -50,6 +50,7 @@ out/
 !README.md
 !docs/anomaly-investigation.md
 !docs/ai-assistant.md
+!docs/print-management.md
 
 ### Scripts ###
 *.ps1
@@ -73,3 +74,4 @@ deploy/ec2/*.pem
 !docs/sql/2026-12-08-dish-ai-image.sql
 !docs/sql/2026-12-09-ai-pending-action.sql
 !docs/sql/2026-12-09-ai-assistant-history.sql
+!docs/sql/2026-12-10-print-management.sql

@@ -97,6 +97,9 @@ public class SecurityConfig {
     private static final String[] PUBLIC_POST = {
         "/invoices/session/*/qr-opened",
         "/webhooks/sepay",
+        "/print-agent/heartbeat",
+        "/print-agent/claim",
+        "/print-agent/result/*",
         "/auth/login",
         "/auth/refresh-token",
         "/auth/logout",

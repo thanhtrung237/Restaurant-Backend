@@ -1,0 +1,63 @@
+CREATE TABLE IF NOT EXISTS pos_print_device (
+    id CHAR(36) PRIMARY KEY,
+    branch_id BIGINT NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    revoked BOOLEAN NOT NULL DEFAULT FALSE,
+    version VARCHAR(24),
+    seen_at DATETIME(6),
+    inventory TEXT,
+    FOREIGN KEY (branch_id) REFERENCES branch(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS pos_printer (
+    id CHAR(36) PRIMARY KEY,
+    branch_id BIGINT NOT NULL,
+    device_id CHAR(36) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    kind VARCHAR(12) NOT NULL,
+    transport VARCHAR(12) NOT NULL,
+    target VARCHAR(240) NOT NULL,
+    port INT NOT NULL,
+    width_mm INT NOT NULL,
+    copies INT NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    preferred BOOLEAN NOT NULL,
+    rules VARCHAR(100) NOT NULL,
+    category_id BIGINT,
+    station VARCHAR(50),
+    separate_items BOOLEAN NOT NULL,
+    cut_paper BOOLEAN NOT NULL,
+    FOREIGN KEY (branch_id) REFERENCES branch(id),
+    FOREIGN KEY (device_id) REFERENCES pos_print_device(id),
+    FOREIGN KEY (category_id) REFERENCES category(id),
+    INDEX ix_pos_printer_route (branch_id, kind, enabled, preferred)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS pos_print_job (
+    id CHAR(36) PRIMARY KEY,
+    branch_id BIGINT NOT NULL,
+    device_id CHAR(36) NOT NULL,
+    printer_id CHAR(36),
+    printer_name VARCHAR(120) NOT NULL,
+    kind VARCHAR(24) NOT NULL,
+    transport VARCHAR(12) NOT NULL,
+    target VARCHAR(240) NOT NULL,
+    port INT NOT NULL,
+    width_mm INT NOT NULL,
+    copies INT NOT NULL,
+    cut_paper BOOLEAN NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    event_key VARCHAR(120) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    detail VARCHAR(240),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    claimed_at DATETIME(6),
+    finished_at DATETIME(6),
+    UNIQUE KEY uk_pos_print_event (branch_id, event_key),
+    INDEX ix_pos_print_next (device_id, status, created_at),
+    INDEX ix_pos_print_history (branch_id, created_at),
+    FOREIGN KEY (branch_id) REFERENCES branch(id),
+    FOREIGN KEY (device_id) REFERENCES pos_print_device(id),
+    FOREIGN KEY (printer_id) REFERENCES pos_printer(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
