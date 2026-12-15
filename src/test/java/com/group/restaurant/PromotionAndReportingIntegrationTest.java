@@ -166,6 +166,9 @@ class PromotionAndReportingIntegrationTest {
 
     @Test
     void reportExportProducesReadableXlsxAttachment() throws Exception {
+        String longNumber = "HOA-DON-CHI-NHANH-QUAN-1-POS-000000123";
+        var longInvoice = invoice(primary, longNumber, InvoiceStatus.PAID, 150_000);
+        longInvoice.setInvoiceNote("Ghi chú đối soát hóa đơn. ".repeat(5));
         var response =
                 mvc.perform(report("/export", primary).param("format", "xlsx"))
                         .andExpect(status().isOk())
@@ -181,7 +184,42 @@ class PromotionAndReportingIntegrationTest {
                 WorkbookFactory.create(
                         new ByteArrayInputStream(response.getContentAsByteArray()))) {
             assertThat(workbook.getNumberOfSheets()).isPositive();
-            assertThat(workbook.getSheetAt(0).getPhysicalNumberOfRows()).isPositive();
+            var overview = workbook.getSheet("Tổng quan doanh thu");
+            assertThat(overview.getRow(7).getLastCellNum()).isEqualTo((short) 2);
+            assertThat(overview.getRow(13).getCell(0).getStringCellValue())
+                    .isEqualTo("2. SO SÁNH DOANH THU");
+            assertThat(overview.getRow(16).getCell(1).getNumericCellValue()).isZero();
+            assertThat(overview.getRow(16).getCell(2).getStringCellValue())
+                    .isEqualTo("31/10/2026 00:00:00 đến 31/10/2026 23:59:59");
+            assertThat(overview.getRow(17).getCell(1).getNumericCellValue()).isEqualTo(150_000);
+            assertThat(overview.getRow(18).getCell(1).getStringCellValue())
+                    .isEqualTo("Không tính được vì doanh thu kỳ trước bằng 0");
+            var details = workbook.getSheet("Chi tiết hóa đơn");
+            assertThat(details.getColumnWidth(1)).isGreaterThan(30 * 256);
+            assertThat(details.getColumnWidth(4)).isGreaterThan(19 * 256);
+            assertThat(details.getColumnWidth(12)).isGreaterThan(20 * 256);
+            assertThat(details.getRow(1).getCell(13).getCellStyle().getWrapText()).isTrue();
+        }
+    }
+
+    @Test
+    void reportExportShowsRevenueDifferenceAndGrowthForThePreviousDay() throws Exception {
+        invoice(primary, "CURRENT-REVENUE", InvoiceStatus.PAID, 103_000);
+        var previous = invoice(primary, "PREVIOUS-REVENUE", InvoiceStatus.PAID, 100_000);
+        setInvoiceCreatedAt(previous, LocalDateTime.parse("2026-10-31T00:00:00"));
+
+        byte[] file =
+                mvc.perform(report("/export", primary).param("format", "xlsx"))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray();
+        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(file))) {
+            var overview = workbook.getSheet("Tổng quan doanh thu");
+            assertThat(overview.getRow(15).getCell(1).getNumericCellValue()).isEqualTo(103_000);
+            assertThat(overview.getRow(16).getCell(1).getNumericCellValue()).isEqualTo(100_000);
+            assertThat(overview.getRow(17).getCell(1).getNumericCellValue()).isEqualTo(3_000);
+            assertThat(overview.getRow(18).getCell(1).getNumericCellValue()).isEqualTo(0.03);
         }
     }
 
@@ -209,11 +247,15 @@ class PromotionAndReportingIntegrationTest {
                         .grandTotal(BigDecimal.valueOf(total))
                         .build();
         entities.persist(invoice);
+        setInvoiceCreatedAt(invoice, LocalDateTime.parse("2026-11-01T12:00:00"));
+        return invoice;
+    }
+
+    private void setInvoiceCreatedAt(Invoice invoice, LocalDateTime createdAt) {
         entities.createNativeQuery("UPDATE invoice SET created_at = :at WHERE id = :id")
-                .setParameter("at", LocalDateTime.parse("2026-11-01T12:00:00"))
+                .setParameter("at", createdAt)
                 .setParameter("id", invoice.getId())
                 .executeUpdate();
-        return invoice;
     }
 
     private UsernamePasswordAuthenticationToken managerFor(Restaurant owner, String username) {

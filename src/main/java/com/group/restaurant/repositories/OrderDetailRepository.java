@@ -20,6 +20,9 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> 
 
     List<OrderDetail> findByOrderId(Long orderId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<OrderDetail> findByOrderIdOrderByIdAsc(Long orderId);
+
     List<OrderDetail> findByOrderIdAndStatus(Long orderId, OrderDetailStatus status);
 
     @Query("SELECT od FROM OrderDetail od WHERE od.order.tableSession.id = :sessionId")

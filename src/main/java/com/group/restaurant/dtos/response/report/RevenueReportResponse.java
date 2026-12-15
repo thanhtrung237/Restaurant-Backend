@@ -1,6 +1,7 @@
 package com.group.restaurant.dtos.response.report;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder;
@@ -27,6 +28,8 @@ public class RevenueReportResponse {
 
     // ── So sánh kỳ liền trước ───────────────────────────────────────────
     private BigDecimal previousPeriodRevenue; // Doanh thu kỳ trước
+    private LocalDateTime previousPeriodFrom;
+    private LocalDateTime previousPeriodTo;
     private Double revenueGrowthPercent; // Tăng trưởng % (null nếu kỳ trước = 0)
 
     // ── Xu hướng theo kỳ (biểu đồ) ─────────────────────────────────────

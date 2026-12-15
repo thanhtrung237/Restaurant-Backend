@@ -14,7 +14,10 @@ import com.group.restaurant.services.ReportService;
 import com.group.restaurant.utils.SecurityUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -86,11 +89,17 @@ public class ReportServiceImpl implements ReportService {
             byMethod.put(method, amount);
         }
 
-        // ── So sánh kỳ liền trước ──────────────────────────────────────────
-        // Fix: dùng Duration.between() trực tiếp, không nhân thêm 1_000_000
-        java.time.Duration period = java.time.Duration.between(from, to);
-        LocalDateTime prevFrom = from.minus(period);
-        LocalDateTime prevTo = from.minusNanos(1);
+        // Kỳ theo ngày dùng cùng khung giờ của các ngày liền trước.
+        final LocalDateTime prevFrom;
+        final LocalDateTime prevTo;
+        if (isFullDayRange(from, to)) {
+            long days = ChronoUnit.DAYS.between(from.toLocalDate(), to.toLocalDate()) + 1;
+            prevFrom = from.minusDays(days);
+            prevTo = to.minusDays(days);
+        } else {
+            prevFrom = from.minus(Duration.between(from, to));
+            prevTo = from.minus(1, ChronoUnit.MICROS);
+        }
         BigDecimal prevRevenue =
                 invoiceRepository.sumRevenue(branchIds, PAID_STATUSES, prevFrom, prevTo);
         if (prevRevenue == null) prevRevenue = BigDecimal.ZERO;
@@ -136,9 +145,16 @@ public class ReportServiceImpl implements ReportService {
                 .avgRevenuePerInvoice(avgPerInvoice)
                 .revenueByPaymentMethod(byMethod)
                 .previousPeriodRevenue(prevRevenue)
+                .previousPeriodFrom(prevFrom)
+                .previousPeriodTo(prevTo)
                 .revenueGrowthPercent(growthPct)
                 .trend(trend)
                 .build();
+    }
+
+    private static boolean isFullDayRange(LocalDateTime from, LocalDateTime to) {
+        return from.toLocalTime().equals(LocalTime.MIDNIGHT)
+                && !to.toLocalTime().isBefore(LocalTime.of(23, 59, 59));
     }
 
     // ═══════════════════════════════════════════════════════════════════════

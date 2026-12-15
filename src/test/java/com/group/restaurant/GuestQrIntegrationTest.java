@@ -846,7 +846,7 @@ class GuestQrIntegrationTest {
     }
 
     @Test
-    void servingGuestCanCreateRealOrderAndCannotSpoofStaff() throws Exception {
+    void servingGuestCanCreateAndCancelRealOrderWithoutSpoofingStaff() throws Exception {
         JsonNode access = createGuest();
         Long id = access.path("session").path("id").asLong();
         String token = access.path("token").asText();
@@ -885,6 +885,16 @@ class GuestQrIntegrationTest {
         assertThat(orders.findByTableSessionId(id))
                 .hasSize(1)
                 .allMatch(o -> o.getOrderedBy() == null);
+
+        OrderDetail detail = orderDetails.findByTableSessionId(id).getFirst();
+        String cancelPath = "/api/v1/order-details/" + detail.getId() + "/cancel";
+        mvc.perform(post(cancelPath)).andExpect(status().isForbidden());
+        mvc.perform(post(cancelPath).header("X-Guest-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.isBillable").value(false));
+        mvc.perform(post(cancelPath).header("X-Guest-Token", token))
+                .andExpect(status().isConflict());
     }
 
     @Test

@@ -268,7 +268,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
     // Hủy trước bếp: PENDING / PENDING_WEIGHT → CANCELLED, không tính tiền
     @Override
     public OrderDetailResponse cancelBeforeKitchen(Long id) {
-        OrderDetail detail = findById(id);
+        OrderDetail detail = findForUpdate(id);
         assertOrderEditable(detail);
         return cancelBeforeKitchen(detail);
     }
@@ -545,7 +545,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
         List<OrderDetailResponse> responses = new java.util.ArrayList<>();
         List<OrderDetail> newlyConfirmedDetails = new java.util.ArrayList<>();
 
-        var details = request.getOrderDetailIds().stream().distinct().map(this::findById).toList();
+        var details = request.getOrderDetailIds().stream().distinct().map(this::findForUpdate).toList();
         details.stream()
                 .map(detail -> detail.getOrder().getTableSession().getBranch().getId())
                 .distinct()

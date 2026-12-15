@@ -43,6 +43,9 @@ public class ReportExportServiceImpl implements ReportExportService {
 
     private static final int CHUNK_SIZE = 500;
     private static final int SXSSF_WINDOW_SIZE = 100;
+    private static final int EXCEL_WIDTH_UNIT = 256;
+    private static final int INVOICE_NOTE_COLUMN = 13;
+    private static final int INVOICE_NOTE_WIDTH = 64;
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
     private static final DateTimeFormatter DATE_FORMATTER =
@@ -205,58 +208,92 @@ public class ReportExportServiceImpl implements ReportExportService {
             sec1Cell.setCellValue("1. CHỈ SỐ DOANH THU CHÍNH");
             sec1Cell.setCellStyle(styles.sectionStyle);
 
-            String[] kpiHeaders = {"Chỉ số", "Giá trị kỳ này", "Giá trị kỳ trước", "Tăng trưởng"};
-            createHeaderRow(sheetSummary, rowIdx++, kpiHeaders, styles);
-
-            createKpiRow(
+            BigDecimal totalRev = summary.getTotalRevenue();
+            createHeaderRow(sheetSummary, rowIdx++, new String[] {"Chỉ số", "Giá trị"}, styles);
+            createSimpleRow(
                     sheetSummary,
                     rowIdx++,
                     "Tổng doanh thu",
-                    summary.getTotalRevenue(),
-                    summary.getPreviousPeriodRevenue(),
-                    summary.getRevenueGrowthPercent(),
-                    styles,
-                    true);
-            createKpiRow(
+                    totalRev.doubleValue(),
+                    styles.currencyStyle,
+                    styles);
+            createSimpleRow(
                     sheetSummary,
                     rowIdx++,
                     "Tổng số hóa đơn",
                     summary.getTotalInvoices(),
-                    null,
-                    null,
-                    styles,
-                    false);
-            createKpiRow(
+                    styles.integerStyle,
+                    styles);
+            createSimpleRow(
                     sheetSummary,
                     rowIdx++,
                     "Tổng số lượt khách",
                     summary.getTotalGuests(),
-                    null,
-                    null,
-                    styles,
-                    false);
-            createKpiRow(
+                    styles.integerStyle,
+                    styles);
+            createSimpleRow(
                     sheetSummary,
                     rowIdx++,
                     "Doanh thu TB/hóa đơn",
-                    summary.getAvgRevenuePerInvoice(),
-                    null,
-                    null,
-                    styles,
-                    true);
-            rowIdx++; // Dòng trống
+                    summary.getAvgRevenuePerInvoice().doubleValue(),
+                    styles.currencyStyle,
+                    styles);
+            rowIdx++;
 
-            // Bảng 2: Doanh thu theo phương thức thanh toán
-            Row sec2Row = sheetSummary.createRow(rowIdx++);
-            Cell sec2Cell = sec2Row.createCell(0);
-            sec2Cell.setCellValue("2. THEO PHƯƠNG THỨC THANH TOÁN");
-            sec2Cell.setCellStyle(styles.sectionStyle);
+            Cell compareTitle = sheetSummary.createRow(rowIdx++).createCell(0);
+            compareTitle.setCellValue("2. SO SÁNH DOANH THU");
+            compareTitle.setCellStyle(styles.sectionStyle);
+            createHeaderRow(
+                    sheetSummary,
+                    rowIdx++,
+                    new String[] {"Chỉ số", "Giá trị", "Khoảng thời gian"},
+                    styles);
+            createRevenueComparisonRow(
+                    sheetSummary, rowIdx++, "Doanh thu kỳ này", totalRev, from, to, styles);
+            BigDecimal prevRevenue = summary.getPreviousPeriodRevenue();
+            createRevenueComparisonRow(
+                    sheetSummary,
+                    rowIdx++,
+                    "Doanh thu kỳ trước",
+                    prevRevenue,
+                    summary.getPreviousPeriodFrom(),
+                    summary.getPreviousPeriodTo(),
+                    styles);
+            createSimpleRow(
+                    sheetSummary,
+                    rowIdx++,
+                    "Chênh lệch (VNĐ)",
+                    totalRev.subtract(prevRevenue).doubleValue(),
+                    styles.signedCurrencyStyle,
+                    styles);
+            Double growthPercent = summary.getRevenueGrowthPercent();
+            if (growthPercent == null) {
+                createMetaRow(
+                        sheetSummary,
+                        rowIdx++,
+                        "Tỷ lệ thay đổi",
+                        prevRevenue.signum() == 0
+                                ? "Không tính được vì doanh thu kỳ trước bằng 0"
+                                : "Không tính được",
+                        styles);
+            } else {
+                createSimpleRow(
+                        sheetSummary,
+                        rowIdx++,
+                        "Tỷ lệ thay đổi",
+                        growthPercent / 100.0,
+                        styles.signedPercentStyle,
+                        styles);
+            }
+            rowIdx++;
+
+            Cell methodsTitle = sheetSummary.createRow(rowIdx++).createCell(0);
+            methodsTitle.setCellValue("3. THEO PHƯƠNG THỨC THANH TOÁN");
+            methodsTitle.setCellStyle(styles.sectionStyle);
 
             String[] methodHeaders = {"Phương thức thanh toán", "Doanh thu (VNĐ)", "Tỷ trọng (%)"};
             createHeaderRow(sheetSummary, rowIdx++, methodHeaders, styles);
 
-            BigDecimal totalRev =
-                    summary.getTotalRevenue() != null ? summary.getTotalRevenue() : BigDecimal.ZERO;
             if (summary.getRevenueByPaymentMethod() != null
                     && !summary.getRevenueByPaymentMethod().isEmpty()) {
                 for (Map.Entry<String, BigDecimal> entry :
@@ -286,10 +323,10 @@ public class ReportExportServiceImpl implements ReportExportService {
             }
             rowIdx++; // Dòng trống
 
-            // Bảng 3: Xu hướng theo ngày/tháng
+            // Bảng 4: Xu hướng theo ngày/tháng
             Row sec3Row = sheetSummary.createRow(rowIdx++);
             Cell sec3Cell = sec3Row.createCell(0);
-            sec3Cell.setCellValue("3. XU HƯỚNG THEO THỜI GIAN");
+            sec3Cell.setCellValue("4. XU HƯỚNG THEO THỜI GIAN");
             sec3Cell.setCellStyle(styles.sectionStyle);
 
             String[] trendHeaders = {"Thời gian", "Doanh thu (VNĐ)", "Số hóa đơn"};
@@ -311,10 +348,13 @@ public class ReportExportServiceImpl implements ReportExportService {
                     c2.setCellStyle(styles.integerStyle);
                 }
             }
-            autoSizeColumns(sheetSummary, 4);
+            autoSizeColumns(sheetSummary, 3);
 
             // ── Sheet 2: Chi tiết hóa đơn (Chunking) ──────────────────────────
             SXSSFSheet sheetInvoices = workbook.createSheet("Chi tiết hóa đơn");
+            for (int column = 0; column < INVOICE_NOTE_COLUMN; column++) {
+                sheetInvoices.trackColumnForAutoSizing(column);
+            }
 
             String[] invoiceHeaders = {
                 "STT",
@@ -417,9 +457,9 @@ public class ReportExportServiceImpl implements ReportExportService {
                     c12.setCellValue(getPaymentMethods(inv));
                     c12.setCellStyle(styles.dataCenterStyle);
 
-                    Cell c13 = r.createCell(13);
-                    c13.setCellValue(inv.getInvoiceNote() != null ? inv.getInvoiceNote() : "");
-                    c13.setCellStyle(styles.dataLeftStyle);
+                    Cell noteCell = r.createCell(INVOICE_NOTE_COLUMN);
+                    noteCell.setCellValue(inv.getInvoiceNote() != null ? inv.getInvoiceNote() : "");
+                    noteCell.setCellStyle(styles.wrappedTextStyle);
 
                     invoiceRowIdx++;
                 }
@@ -430,13 +470,8 @@ public class ReportExportServiceImpl implements ReportExportService {
                         invoiceRowIdx - 1);
             } while (invoicePage.hasNext());
 
-            // Thiết lập độ rộng cột cho sheet chi tiết
-            int[] colWidths = {
-                2000, 4500, 6000, 3000, 5000, 4000, 4000, 4000, 3500, 3500, 4500, 3500, 5000, 6000
-            };
-            for (int i = 0; i < colWidths.length; i++) {
-                sheetInvoices.setColumnWidth(i, colWidths[i]);
-            }
+            autoSizeColumns(sheetInvoices, INVOICE_NOTE_COLUMN);
+            sheetInvoices.setColumnWidth(INVOICE_NOTE_COLUMN, INVOICE_NOTE_WIDTH * EXCEL_WIDTH_UNIT);
 
             workbook.write(outputStream);
             workbook.dispose();
@@ -1116,56 +1151,23 @@ public class ReportExportServiceImpl implements ReportExportService {
         c1.setCellStyle(styles.metaValueStyle);
     }
 
-    private void createKpiRow(
+    private void createRevenueComparisonRow(
             SXSSFSheet sheet,
             int rowIdx,
             String label,
-            Object currentValue,
-            Object prevValue,
-            Double growth,
-            ExcelStyles styles,
-            boolean isCurrency) {
-
-        Row r = sheet.createRow(rowIdx);
-        Cell c0 = r.createCell(0);
-        c0.setCellValue(label);
-        c0.setCellStyle(styles.dataLeftStyle);
-
-        Cell c1 = r.createCell(1);
-        if (currentValue instanceof BigDecimal bd) {
-            c1.setCellValue(bd.doubleValue());
-            c1.setCellStyle(isCurrency ? styles.currencyStyle : styles.integerStyle);
-        } else if (currentValue instanceof Number num) {
-            c1.setCellValue(num.doubleValue());
-            c1.setCellStyle(isCurrency ? styles.currencyStyle : styles.integerStyle);
-        } else {
-            c1.setCellValue(0);
-            c1.setCellStyle(styles.integerStyle);
-        }
-
-        Cell c2 = r.createCell(2);
-        if (prevValue instanceof BigDecimal bd) {
-            c2.setCellValue(bd.doubleValue());
-            c2.setCellStyle(isCurrency ? styles.currencyStyle : styles.integerStyle);
-        } else if (prevValue instanceof Number num) {
-            c2.setCellValue(num.doubleValue());
-            c2.setCellStyle(isCurrency ? styles.currencyStyle : styles.integerStyle);
-        } else {
-            c2.setCellValue("-");
-            c2.setCellStyle(styles.dataCenterStyle);
-        }
-
-        Cell c3 = r.createCell(3);
-        if (growth != null) {
-            c3.setCellValue(growth / 100.0);
-            c3.setCellStyle(styles.percentStyle);
-        } else {
-            c3.setCellValue("-");
-            c3.setCellStyle(styles.dataCenterStyle);
-        }
+            BigDecimal value,
+            LocalDateTime from,
+            LocalDateTime to,
+            ExcelStyles styles) {
+        Row row =
+                createSimpleRow(sheet, rowIdx, label, value.doubleValue(), styles.currencyStyle, styles);
+        Cell period = row.createCell(2);
+        period.setCellValue(
+                from.format(DATE_TIME_FORMATTER) + " đến " + to.format(DATE_TIME_FORMATTER));
+        period.setCellStyle(styles.dataLeftStyle);
     }
 
-    private void createSimpleRow(
+    private Row createSimpleRow(
             SXSSFSheet sheet,
             int rowIdx,
             String label,
@@ -1180,13 +1182,15 @@ public class ReportExportServiceImpl implements ReportExportService {
         Cell c1 = r.createCell(1);
         c1.setCellValue(value);
         c1.setCellStyle(valueStyle);
+        return r;
     }
 
     private void autoSizeColumns(SXSSFSheet sheet, int colCount) {
         for (int i = 0; i < colCount; i++) {
             sheet.autoSizeColumn(i);
             int width = sheet.getColumnWidth(i);
-            sheet.setColumnWidth(i, Math.max(width + 1000, 3500));
+            int paddedWidth = Math.max(width + 4 * EXCEL_WIDTH_UNIT, 16 * EXCEL_WIDTH_UNIT);
+            sheet.setColumnWidth(i, Math.min(paddedWidth, 255 * EXCEL_WIDTH_UNIT));
         }
     }
 
@@ -1198,9 +1202,12 @@ public class ReportExportServiceImpl implements ReportExportService {
         final CellStyle metaLabelStyle;
         final CellStyle metaValueStyle;
         final CellStyle currencyStyle;
+        final CellStyle signedCurrencyStyle;
         final CellStyle integerStyle;
         final CellStyle percentStyle;
+        final CellStyle signedPercentStyle;
         final CellStyle dataLeftStyle;
+        final CellStyle wrappedTextStyle;
         final CellStyle dataCenterStyle;
         final CellStyle dangerStyle;
 
@@ -1252,6 +1259,10 @@ public class ReportExportServiceImpl implements ReportExportService {
             currencyStyle.setAlignment(HorizontalAlignment.RIGHT);
             addBorders(currencyStyle);
 
+            signedCurrencyStyle = wb.createCellStyle();
+            signedCurrencyStyle.cloneStyleFrom(currencyStyle);
+            signedCurrencyStyle.setDataFormat(format.getFormat("+#,##0;-#,##0;0"));
+
             // Integer
             integerStyle = wb.createCellStyle();
             integerStyle.setDataFormat(format.getFormat("#,##0"));
@@ -1264,10 +1275,19 @@ public class ReportExportServiceImpl implements ReportExportService {
             percentStyle.setAlignment(HorizontalAlignment.RIGHT);
             addBorders(percentStyle);
 
+            signedPercentStyle = wb.createCellStyle();
+            signedPercentStyle.cloneStyleFrom(percentStyle);
+            signedPercentStyle.setDataFormat(format.getFormat("+0.00%;-0.00%;0.00%"));
+
             // Data Left
             dataLeftStyle = wb.createCellStyle();
             dataLeftStyle.setAlignment(HorizontalAlignment.LEFT);
             addBorders(dataLeftStyle);
+
+            wrappedTextStyle = wb.createCellStyle();
+            wrappedTextStyle.cloneStyleFrom(dataLeftStyle);
+            wrappedTextStyle.setWrapText(true);
+            wrappedTextStyle.setVerticalAlignment(VerticalAlignment.TOP);
 
             // Data Center
             dataCenterStyle = wb.createCellStyle();

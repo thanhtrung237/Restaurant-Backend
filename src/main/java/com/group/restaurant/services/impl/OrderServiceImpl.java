@@ -157,7 +157,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         List<OrderDetail> preparingDetails = new ArrayList<>();
-        for (OrderDetail detail : order.getOrderDetails()) {
+        for (OrderDetail detail : orderDetailRepository.findByOrderIdOrderByIdAsc(id)) {
             if (detail.getStatus() == OrderDetailStatus.PENDING) {
                 detail.setStatus(OrderDetailStatus.PREPARING);
                 orderDetailRepository.save(detail);
