@@ -29,6 +29,7 @@ import com.group.restaurant.services.TableSessionService;
 import com.group.restaurant.services.audit.AuditAction;
 import com.group.restaurant.services.audit.AuditEvent;
 import com.group.restaurant.services.printing.PrintEvents;
+import com.group.restaurant.utils.ReservationValidation;
 import com.group.restaurant.utils.TenantGuard;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -97,6 +98,8 @@ public class TableSessionServiceImpl implements TableSessionService {
                         .findForGuestAdmission(request.getTableId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn."));
         permissions.require(table.getBranch().getId(), OperationalPermission.RESERVE_TABLE);
+        ReservationValidation.validate(
+                table, request.getReservationTime(), request.getGuestCount());
         if (table.getStatus() != DiningTableStatus.AVAILABLE) {
             throw new ConflictException("Chỉ có thể đặt trước bàn đang trống.");
         }
@@ -117,8 +120,8 @@ public class TableSessionServiceImpl implements TableSessionService {
                         .table(table)
                         .branch(table.getBranch())
                         .status(TableSessionStatus.RESERVED)
-                        .reservationName(request.getReservationName())
-                        .reservationPhone(request.getReservationPhone())
+                        .reservationName(request.getReservationName().strip())
+                        .reservationPhone(request.getReservationPhone().strip())
                         .reservationTime(request.getReservationTime())
                         .guestCount(request.getGuestCount())
                         .reservationNote(request.getReservationNote())

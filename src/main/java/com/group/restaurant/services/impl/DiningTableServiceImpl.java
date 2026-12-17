@@ -31,6 +31,7 @@ import com.group.restaurant.repositories.TableSessionRepository;
 import com.group.restaurant.services.DiningTableService;
 import com.group.restaurant.services.OperationalPermissionService;
 import com.group.restaurant.services.OrderNotificationService;
+import com.group.restaurant.utils.ReservationValidation;
 import com.group.restaurant.utils.TenantGuard;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -311,6 +312,8 @@ public class DiningTableServiceImpl implements DiningTableService {
     public DiningTableResponse reserveTable(Long tableId, DiningTableReservationRequest request) {
         DiningTable table = findTableForWrite(tableId);
         permissions.require(table.getBranch().getId(), OperationalPermission.RESERVE_TABLE);
+        ReservationValidation.validate(
+                table, request.getReservationTime(), request.getGuestCount());
 
         // 1. Bàn phải ở trạng thái AVAILABLE mới được đặt trước (BR-29)
         if (table.getStatus() != DiningTableStatus.AVAILABLE) {
@@ -336,8 +339,8 @@ public class DiningTableServiceImpl implements DiningTableService {
                         .table(table)
                         .status(TableSessionStatus.RESERVED)
                         .branch(table.getBranch())
-                        .customerName(request.getCustomerName())
-                        .customerPhone(request.getCustomerPhone())
+                        .customerName(request.getCustomerName().strip())
+                        .customerPhone(request.getCustomerPhone().strip())
                         .guestCount(request.getGuestCount())
                         .reservationTime(request.getReservationTime())
                         .note(request.getNote())

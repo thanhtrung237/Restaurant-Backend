@@ -1,9 +1,11 @@
 package com.group.restaurant.dtos.request.diningTable;
 
-import jakarta.validation.constraints.Future;
+import com.group.restaurant.utils.ReservationValidation;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,9 +18,13 @@ public class DiningTableReservationRequest {
     private Long branchId;
 
     @NotBlank(message = "Tên khách hàng không được để trống")
+    @Size(max = 200, message = "Tên khách không được vượt quá 200 ký tự")
     private String customerName;
 
     @NotBlank(message = "Số điện thoại khách hàng không được để trống")
+    @Pattern(
+            regexp = ReservationValidation.PHONE_PATTERN,
+            message = ReservationValidation.PHONE_ERROR)
     private String customerPhone;
 
     @NotNull(message = "Số lượng khách không được để trống")
@@ -26,8 +32,8 @@ public class DiningTableReservationRequest {
     private Integer guestCount;
 
     @NotNull(message = "Thời gian hẹn không được để trống")
-    @Future(message = "Thời gian đặt bàn phải ở tương lai")
     private LocalDateTime reservationTime;
 
+    @Size(max = 500, message = "Ghi chú không được vượt quá 500 ký tự")
     private String note;
 }

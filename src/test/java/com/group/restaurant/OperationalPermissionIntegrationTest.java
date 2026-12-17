@@ -10,6 +10,8 @@ import com.group.restaurant.enums.RoleScope;
 import com.group.restaurant.models.*;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -129,17 +131,55 @@ class OperationalPermissionIntegrationTest {
 
     private ResultActions reserve(UsernamePasswordAuthenticationToken staff, DiningTable table)
             throws Exception {
+        return reserve(
+                staff,
+                table,
+                "0900000000",
+                reservationNow().toLocalDate().atTime(LocalTime.of(23, 59, 59)),
+                2);
+    }
+
+    @Test
+    void rejectsInvalidReservationBeforeChangingTheTable() throws Exception {
+        var restaurant = restaurant("RESERVATION-VALIDATION");
+        var branch = branch(restaurant, "R1");
+        var table = table(branch, "Bàn hai chỗ");
+        table.setCapacity(2);
+        var waiter = staff(restaurant, branch, "WAITER", RoleScope.BRANCH);
+        entities.flush();
+
+        LocalDateTime now = reservationNow();
+        LocalDateTime today = now.toLocalDate().atTime(LocalTime.of(23, 59, 59));
+        reserve(waiter, table, "abc", today, 2).andExpect(status().isBadRequest());
+        reserve(waiter, table, "0900000000", today, 0).andExpect(status().isBadRequest());
+        reserve(waiter, table, "0900000000", now.minusMinutes(1), 2)
+                .andExpect(status().isBadRequest());
+        reserve(waiter, table, "0900000000", now.plusDays(1), 2).andExpect(status().isBadRequest());
+        reserve(waiter, table, "0900000000", today, 3).andExpect(status().isBadRequest());
+        reserve(waiter, table, "+84900000000", today, 2).andExpect(status().isCreated());
+    }
+
+    private LocalDateTime reservationNow() {
+        return LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+    }
+
+    private ResultActions reserve(
+            UsernamePasswordAuthenticationToken staff,
+            DiningTable table,
+            String phone,
+            LocalDateTime time,
+            int guests)
+            throws Exception {
         return mvc.perform(
                 post("/api/v1/table-sessions/reserve")
                         .with(authentication(staff))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                        {"tableId":%d,"reservationName":"Khách test","reservationPhone":"0900000000",
-                        "reservationTime":"%s","guestCount":2}
+                        {"tableId":%d,"reservationName":"Khách test","reservationPhone":"%s",
+                        "reservationTime":"%s","guestCount":%d}
                         """
-                                        .formatted(
-                                                table.getId(), LocalDateTime.now().plusHours(2))));
+                                        .formatted(table.getId(), phone, time, guests)));
     }
 
     private Restaurant restaurant(String code) {
